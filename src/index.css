@@ -1,0 +1,102 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg: #f6f6f3;
+    --surface: #ffffff;
+    --surface-subtle: #f0f0ec;
+    --ink: #141413;
+    --ink-secondary: #686762;
+    --ink-muted: #9a9892;
+    --border: rgba(20, 20, 19, 0.07);
+    --border-strong: rgba(20, 20, 19, 0.14);
+    --accent: #18181b;
+    --accent-fg: #ffffff;
+    --warn-bg: #fef7e6;
+    --warn-ink: #b45309;
+    --danger-bg: #fef0ef;
+    --danger-ink: #c81e1e;
+    --ok-bg: #eef8f1;
+    --ok-ink: #15803d;
+  }
+
+  .dark {
+    --bg: #111110;
+    --surface: #1b1b19;
+    --surface-subtle: #252522;
+    --ink: #f3f3ef;
+    --ink-secondary: #a4a39c;
+    --ink-muted: #6e6d67;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --accent: #f3f3ef;
+    --accent-fg: #141413;
+    --warn-bg: rgba(217, 119, 6, 0.16);
+    --warn-ink: #fbbf24;
+    --danger-bg: rgba(220, 38, 38, 0.18);
+    --danger-ink: #f87171;
+    --ok-bg: rgba(22, 163, 74, 0.16);
+    --ok-ink: #4ade80;
+  }
+
+  html,
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+      "Noto Sans SC", "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.safe-top {
+  padding-top: max(1rem, env(safe-area-inset-top));
+}
+
+@keyframes sheetUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-sheet-up {
+  animation: sheetUp 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 180ms ease-out forwards;
+}
