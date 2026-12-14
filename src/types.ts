@@ -1,5 +1,8 @@
 export type ItemMode = 'daily' | 'ondemand' | 'cycle';
 
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'day';
+export type RegularMealSlot = Exclude<MealSlot, 'day'>;
+
 export type ItemIconKey =
   | 'pill'
   | 'droplets'
@@ -58,6 +61,26 @@ export interface ConsumptionLog {
   timestamp: number;
 }
 
+export interface DietEntry {
+  id: string;
+  date: string; // "YYYY-MM-DD"
+  meal: MealSlot;
+  tag: string;
+  note: string;
+  cost: number;
+  timestamp: number;
+}
+
+export interface DietHabit {
+  id: string;
+  meal: RegularMealSlot;
+  tag: string;
+  note: string;
+  cost: number;
+  count: number;
+  lastUsedAt: number;
+}
+
 export interface AppSettings {
   notificationsEnabled: boolean;
   theme: 'system' | 'light' | 'dark';
@@ -67,6 +90,8 @@ export interface PersistedState {
   version: number;
   items: CostItem[];
   logs: ConsumptionLog[];
+  dietLogs: DietEntry[];
+  dietHabits: DietHabit[];
   settings: AppSettings;
 }
 

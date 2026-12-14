@@ -1,0 +1,2170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>日耗 · 三页完整交互原型（日常饮食 + 现买直加）</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Inter", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      background: var(--page-bg);
+      color: var(--ink);
+      transition: background-color 180ms ease, color 180ms ease;
+    }
+
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    /* Layout Shell */
+    .demo-shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 36px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (min-width: 920px) {
+      .demo-shell {
+        grid-template-columns: 392px 1fr;
+        gap: 32px;
+        padding: 26px 28px 40px;
+      }
+    }
+
+    /* Right Control Panel */
+    .guide-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .panel-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 18px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    }
+
+    .panel-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .scenario-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .scenario-btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-subtle);
+      color: var(--ink);
+      border-radius: 14px;
+      padding: 10px;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 120ms ease, background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .scenario-btn:active { transform: scale(0.97); }
+    .scenario-btn.active {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--accent);
+    }
+    .scenario-btn .s-title { font-size: 12px; font-weight: 600; display: block; }
+    .scenario-btn .s-sub { font-size: 11px; opacity: 0.74; margin-top: 3px; display: block; line-height: 1.3; }
+
+    .toolbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .mini-btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink-secondary);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .mini-btn:hover { color: var(--ink); }
+    .mini-btn:active { transform: scale(0.96); }
+
+    .metric-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--ok-bg);
+      color: var(--ok-ink);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .tips-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .tips-list li {
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--ink-secondary);
+      padding-left: 11px;
+      border-left: 2px solid var(--border-strong);
+    }
+    .tips-list li strong { color: var(--ink); font-weight: 600; }
+
+    /* Phone Frame */
+    .phone-wrap { display: flex; justify-content: center; }
+
+    .phone-frame {
+      position: relative;
+      width: 100%;
+      max-width: 392px;
+      height: 790px;
+      background: var(--bg);
+      border-radius: 38px;
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.04);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .phone-status {
+      height: 28px;
+      padding: 9px 22px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      flex-shrink: 0;
+    }
+
+    .phone-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 16px 82px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+    .phone-scroll::-webkit-scrollbar { width: 4px; }
+    .phone-scroll::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+
+    /* App Header */
+    .app-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 2px;
+      margin-bottom: 14px;
+    }
+
+    .app-date { font-size: 11.5px; color: var(--ink-muted); margin: 0; }
+    .app-title { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; margin: 2px 0 0; color: var(--ink); }
+
+    .primary-pill {
+      appearance: none;
+      border: none;
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-radius: 999px;
+      padding: 8px 13px;
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: transform 120ms ease;
+    }
+    .primary-pill:active { transform: scale(0.95); }
+
+    /* Hero Card */
+    .hero-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 16px 18px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+      margin-bottom: 14px;
+    }
+
+    .hero-top { display: flex; align-items: center; justify-content: space-between; }
+    .hero-label { font-size: 12px; font-weight: 500; color: var(--ink-secondary); }
+
+    .badge-ok {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--ok-bg);
+      color: var(--ok-ink);
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .badge-warn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--warn-bg);
+      color: var(--warn-ink);
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+
+    .hero-amount { margin-top: 7px; display: flex; align-items: baseline; gap: 4px; }
+    .hero-yen { font-size: 18px; font-weight: 500; color: var(--ink-secondary); }
+    .hero-num { font-size: 38px; font-weight: 600; line-height: 1; letter-spacing: -0.03em; color: var(--ink); }
+
+    .hero-grid {
+      margin-top: 12px;
+      padding-top: 11px;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.35fr;
+      gap: 8px;
+    }
+
+    .hero-stat-label { font-size: 10.5px; color: var(--ink-muted); margin: 0; }
+    .hero-stat-val {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      margin: 3px 0 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hero-stat-val.muted { font-size: 11px; font-weight: 500; color: var(--ink-secondary); }
+
+    /* Sections */
+    .section { margin-bottom: 14px; }
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+      margin-bottom: 7px;
+      gap: 8px;
+    }
+    .section-title-wrap { display: flex; align-items: center; gap: 7px; }
+    .section-title { font-size: 12px; font-weight: 600; color: var(--ink-secondary); margin: 0; }
+    .section-meta { font-size: 11.5px; font-weight: 600; color: var(--ink); }
+    .section-actions { display: flex; align-items: center; gap: 6px; }
+
+    .ghost-action {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: transform 120ms ease;
+    }
+    .ghost-action:active { transform: scale(0.95); }
+    .ghost-action.highlight {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--accent);
+    }
+
+    /* Diet Card (Compact 1-row 4-col + Buy-as-you-go Instant Strip) */
+    .diet-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 9px;
+    }
+
+    .meal-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .meal-slot {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      border-radius: 14px;
+      padding: 8px;
+      cursor: pointer;
+      transition: transform 120ms ease, border-color 150ms ease;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 58px;
+      min-width: 0;
+    }
+    .meal-slot:active { transform: scale(0.97); }
+    .meal-slot.filled {
+      background: var(--surface);
+      border-color: var(--border-strong);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    }
+
+    .meal-slot-top { display: flex; align-items: center; justify-content: space-between; gap: 2px; }
+    .meal-slot-name { font-size: 11px; font-weight: 600; color: var(--ink-secondary); }
+    .meal-slot.filled .meal-slot-name { color: var(--ink); }
+    .meal-slot-price { font-size: 12px; font-weight: 600; color: var(--ink); }
+
+    .meal-slot-plus {
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      border: 1px dashed var(--border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .meal-slot-desc {
+      margin-top: 6px;
+      font-size: 10.5px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .meal-slot.filled .meal-slot-desc { color: var(--ink-secondary); }
+
+    /* Instant Buy-as-you-go Strip (e.g. Daily Coffee: tap to add, ignore if didn't buy) */
+    .quick-buy-bar {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .quick-buy-bar::-webkit-scrollbar { display: none; }
+
+    .quick-buy-label {
+      font-size: 10.5px;
+      color: var(--ink-muted);
+      flex-shrink: 0;
+      font-weight: 500;
+    }
+
+    .instant-buy-pill {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-subtle);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+      transition: transform 110ms ease, background-color 120ms ease;
+    }
+    .instant-buy-pill:active { transform: scale(0.94); }
+    .instant-buy-pill .ib-price { color: var(--ink-secondary); font-size: 10.5px; }
+    .instant-buy-pill.bought {
+      background: var(--ok-bg);
+      border-color: transparent;
+      color: var(--ok-ink);
+      font-weight: 600;
+    }
+    .instant-buy-pill.bought .ib-price { color: var(--ok-ink); opacity: 0.85; }
+
+    .lump-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      cursor: pointer;
+    }
+
+    .text-link {
+      appearance: none;
+      border: none;
+      background: transparent;
+      padding: 2px 0;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Item List */
+    .item-list {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+    }
+
+    .item-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 14px;
+      cursor: pointer;
+      border-bottom: 1px solid var(--border);
+      transition: background-color 120ms ease;
+    }
+    .item-row:last-child { border-bottom: none; }
+    .item-row:active { background: var(--surface-subtle); }
+
+    .item-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+    .check-dot {
+      width: 19px;
+      height: 19px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      flex-shrink: 0;
+      color: transparent;
+      transition: all 140ms ease;
+    }
+    .check-dot.checked {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-fg);
+    }
+
+    .item-name { font-size: 13.5px; font-weight: 500; color: var(--ink); }
+    .item-name.checked { color: var(--ink-muted); text-decoration: line-through; }
+    .item-sub { font-size: 11px; color: var(--ink-muted); margin-top: 1px; }
+    .item-cost { font-size: 12.5px; font-weight: 500; color: var(--ink-secondary); }
+
+    /* Inventory View */
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      margin-bottom: 12px;
+      scrollbar-width: none;
+    }
+    .filter-row::-webkit-scrollbar { display: none; }
+
+    .filter-pill {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink-secondary);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .filter-pill.active {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--accent);
+    }
+
+    .inv-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 13px 14px;
+      margin-bottom: 10px;
+    }
+    .inv-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .inv-progress-track {
+      height: 5px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      overflow: hidden;
+      margin-top: 10px;
+    }
+    .inv-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 220ms ease;
+    }
+    .inv-progress-fill.low { background: var(--warn-ink); }
+
+    .inv-foot {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--ink-secondary);
+    }
+
+    .inv-note-box {
+      margin-top: 12px;
+      padding: 10px 13px;
+      border-radius: 14px;
+      background: var(--surface-subtle);
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      line-height: 1.45;
+    }
+
+    /* Stats View */
+    .stat-bar-track {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      overflow: hidden;
+      display: flex;
+      margin-top: 10px;
+    }
+    .stat-bar-seg { height: 100%; }
+
+    .week-bars {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 7px;
+      align-items: end;
+      height: 104px;
+      padding-top: 12px;
+    }
+    .week-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      height: 100%;
+      justify-content: flex-end;
+    }
+    .week-stack {
+      width: 100%;
+      max-width: 24px;
+      display: flex;
+      flex-direction: column-reverse;
+      border-radius: 6px;
+      overflow: hidden;
+      background: var(--surface-subtle);
+    }
+    .week-val { font-size: 9.5px; color: var(--ink-muted); }
+    .week-day { font-size: 10px; color: var(--ink-secondary); }
+
+    .tag-stat-grid { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+    .tag-stat-chip {
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      font-size: 11.5px;
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .tag-stat-chip span { color: var(--ink-muted); font-size: 10.5px; }
+
+    /* Bottom Navigation (Original 3 Tabs!) */
+    .bottom-nav {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 62px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 6px 10px 10px;
+      z-index: 10;
+    }
+
+    .nav-btn {
+      position: relative;
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      font-size: 11px;
+      font-weight: 500;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      cursor: pointer;
+    }
+    .nav-btn.active { color: var(--ink); font-weight: 600; }
+
+    .nav-badge {
+      position: absolute;
+      top: 2px;
+      right: calc(50% - 18px);
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--warn-ink);
+      color: #fff;
+      font-size: 9.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Bottom Sheet Modal */
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.36);
+      backdrop-filter: blur(2px);
+      z-index: 30;
+      display: none;
+      align-items: flex-end;
+    }
+    .sheet-backdrop.open { display: flex; }
+
+    .sheet {
+      width: 100%;
+      max-height: 86%;
+      background: var(--surface);
+      border-radius: 26px 26px 0 0;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      animation: sheetUp 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes sheetUp {
+      from { transform: translateY(100%); opacity: 0.7; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .sheet-handle {
+      width: 36px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      margin: 9px auto 4px;
+      flex-shrink: 0;
+    }
+
+    .sheet-head {
+      padding: 6px 18px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .sheet-title { font-size: 15px; font-weight: 600; margin: 0; color: var(--ink); }
+    .sheet-close {
+      appearance: none;
+      border: none;
+      background: var(--surface-subtle);
+      color: var(--ink-secondary);
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      font-size: 15px;
+      cursor: pointer;
+    }
+
+    .sheet-body {
+      padding: 14px 18px 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      scrollbar-width: none;
+    }
+    .sheet-body::-webkit-scrollbar { display: none; }
+
+    .meal-tabs {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+      background: var(--surface-subtle);
+      padding: 4px;
+      border-radius: 14px;
+    }
+    .meal-tab {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      border-radius: 10px;
+      padding: 7px 2px;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .meal-tab.active {
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+    }
+
+    .field-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      margin: 0 0 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .field-hint { font-size: 10.5px; font-weight: 400; color: var(--ink-muted); }
+
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 7px; }
+
+    .quick-chip {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-subtle);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: transform 110ms ease;
+    }
+    .quick-chip:active { transform: scale(0.95); }
+    .quick-chip.frequent {
+      background: var(--ok-bg);
+      border-color: transparent;
+      color: var(--ok-ink);
+      font-weight: 600;
+    }
+    .quick-chip.selected {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--accent);
+    }
+    .quick-chip .chip-price { opacity: 0.78; font-size: 11px; }
+
+    .amount-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 9px 14px;
+    }
+    .amount-box .yen { font-size: 20px; font-weight: 600; color: var(--ink-secondary); }
+    .amount-input {
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-size: 25px;
+      font-weight: 600;
+      width: 100%;
+      outline: none;
+      font-variant-numeric: tabular-nums;
+    }
+    .step-btns { display: flex; gap: 5px; flex-shrink: 0; }
+    .step-btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 5px 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .note-input {
+      width: 100%;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-subtle);
+      color: var(--ink);
+      border-radius: 14px;
+      padding: 10px 13px;
+      font-size: 13px;
+      outline: none;
+    }
+    .note-input:focus { border-color: var(--ink); background: var(--surface); }
+
+    .logged-list { display: flex; flex-direction: column; gap: 6px; }
+    .logged-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 12px;
+      background: var(--surface-subtle);
+      font-size: 12px;
+    }
+    .logged-item-del {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--danger-ink);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 2px 6px;
+    }
+
+    .submit-btn {
+      appearance: none;
+      width: 100%;
+      border: none;
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-radius: 16px;
+      padding: 13px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .submit-btn:active { transform: scale(0.98); }
+    .submit-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+
+    /* Toast */
+    .toast {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 72px;
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-radius: 14px;
+      padding: 10px 14px;
+      font-size: 12px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+      z-index: 40;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 180ms ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+    .toast-undo {
+      appearance: none;
+      border: none;
+      background: rgba(128, 128, 128, 0.26);
+      color: inherit;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="demo-shell">
+    <!-- Phone Frame -->
+    <div class="phone-wrap">
+      <div class="phone-frame">
+        <div class="phone-status">
+          <span>12:30</span>
+          <span>日耗 · 3页完整原型</span>
+        </div>
+
+        <div class="phone-scroll" id="phoneScroll"></div>
+
+        <!-- Original 3-Tab Bottom Nav -->
+        <nav class="bottom-nav">
+          <button class="nav-btn active" id="nav-today" type="button" onclick="switchTab('today')">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/></svg>
+            <span>今日</span>
+          </button>
+          <button class="nav-btn" id="nav-inventory" type="button" onclick="switchTab('inventory')">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            <span>库存</span>
+            <span class="nav-badge" id="invBadge" style="display:none">0</span>
+          </button>
+          <button class="nav-btn" id="nav-stats" type="button" onclick="switchTab('stats')">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <span>统计</span>
+          </button>
+        </nav>
+
+        <!-- Modal Sheet (Diet Quick Entry OR Add Stock Item) -->
+        <div class="sheet-backdrop" id="sheetBackdrop" onclick="handleBackdropClick(event)">
+          <div class="sheet" onclick="event.stopPropagation()">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+              <h3 class="sheet-title" id="sheetTitle">记一餐</h3>
+              <button class="sheet-close" type="button" onclick="closeSheet()">×</button>
+            </div>
+            <div class="sheet-body" id="sheetBody"></div>
+          </div>
+        </div>
+
+        <!-- Toast -->
+        <div class="toast" id="toast">
+          <span id="toastText">已记录</span>
+          <button class="toast-undo" id="toastUndo" type="button" style="display:none" onclick="undoLastAction()">撤销</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Control & Walkthrough Panel -->
+    <aside class="guide-panel">
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>切换体验场景</span>
+          <span class="metric-pill" id="effortBadge">等待体验</span>
+        </div>
+
+        <div class="scenario-grid">
+          <button class="scenario-btn active" id="sc-cold" type="button" onclick="loadScenario('cold')">
+            <span class="s-title">1. 首次冷启动</span>
+            <span class="s-sub">0 饮食历史，零配置开记</span>
+          </button>
+          <button class="scenario-btn" id="sc-fixed" type="button" onclick="loadScenario('fixed')">
+            <span class="s-title">2. 固定期 (第3天)</span>
+            <span class="s-sub">同昨日 + 现买咖啡 1 点直加</span>
+          </button>
+          <button class="scenario-btn" id="sc-random" type="button" onclick="loadScenario('random')">
+            <span class="s-title">3. 随性期 (第5天)</span>
+            <span class="s-sub">花样吃 + 同餐多笔 + 兜底</span>
+          </button>
+        </div>
+
+        <div class="toolbar-row">
+          <span style="font-size:11.5px; color:var(--ink-secondary);" id="scenarioDesc"></span>
+          <div style="display:flex; gap:6px; flex-shrink:0;">
+            <button class="mini-btn" type="button" onclick="toggleTheme()" id="themeBtn">切换深色</button>
+            <button class="mini-btn" type="button" onclick="loadScenario(state.scenario)">重置场景</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <h3 class="panel-title">本次原型按你的反馈做了 4 处核心调整</h3>
+        <ul class="tips-list">
+          <li><strong>保留原有 3 页结构：</strong>底部仍为 <strong>今日 · 库存 · 统计</strong>；「库存」页完整保留且可点补货，饮食只出现在「今日」和「统计」里。</li>
+          <li><strong>消除重复入口：</strong>今日页右上角恢复为原本的 <strong>「+ 添加物品」</strong>（囤货补剂/月卡），主页面「今日饮食」卡片直接点击记餐，互不重复。</li>
+          <li><strong>新增「现买直加」（如每天现买咖啡）：</strong>切到场景 2 或 3，看看「今日饮食」底部的 <strong>「现买直加：+ 瑞幸美式 ¥9.9 / + 无糖茶 ¥6」</strong>——买了直接点 1 下就加上（连弹窗都不用开），买两杯点两下，没买今天就是 0，<strong>完全不走库存</strong>。</li>
+          <li><strong>冷启动自动沉淀：</strong>在场景 1 里点「饮/加」记一次咖啡（如 瑞幸美式 ¥9.9），保存后它会自动出现在首页「现买直加」栏里，以后每天 1 秒直点。</li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // Runtime theme fallback (no static :root overrides)
+    const LIGHT_TOKENS = {
+      '--page-bg': '#ecece7',
+      '--bg': '#f6f6f3',
+      '--surface': '#ffffff',
+      '--surface-subtle': '#f0f0ec',
+      '--ink': '#141413',
+      '--ink-secondary': '#686762',
+      '--ink-muted': '#9a9892',
+      '--border': 'rgba(20, 20, 19, 0.08)',
+      '--border-strong': 'rgba(20, 20, 19, 0.15)',
+      '--accent': '#18181b',
+      '--accent-fg': '#ffffff',
+      '--warn-bg': '#fef7e6',
+      '--warn-ink': '#b45309',
+      '--danger-ink': '#c81e1e',
+      '--ok-bg': '#eef8f1',
+      '--ok-ink': '#15803d',
+    };
+
+    const DARK_TOKENS = {
+      '--page-bg': '#0a0a09',
+      '--bg': '#111110',
+      '--surface': '#1b1b19',
+      '--surface-subtle': '#252522',
+      '--ink': '#f3f3ef',
+      '--ink-secondary': '#a4a39c',
+      '--ink-muted': '#6e6d67',
+      '--border': 'rgba(255, 255, 255, 0.08)',
+      '--border-strong': 'rgba(255, 255, 255, 0.16)',
+      '--accent': '#f3f3ef',
+      '--accent-fg': '#141413',
+      '--warn-bg': 'rgba(217, 119, 6, 0.16)',
+      '--warn-ink': '#fbbf24',
+      '--danger-ink': '#f87171',
+      '--ok-bg': 'rgba(22, 163, 74, 0.16)',
+      '--ok-ink': '#4ade80',
+    };
+
+    let isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    function applyTheme() {
+      const tokens = isDark ? DARK_TOKENS : LIGHT_TOKENS;
+      for (const [k, v] of Object.entries(tokens)) {
+        document.documentElement.style.setProperty(k, v);
+      }
+      const btn = document.getElementById('themeBtn');
+      if (btn) btn.textContent = isDark ? '切换浅色' : '切换深色';
+    }
+    function toggleTheme() { isDark = !isDark; applyTheme(); }
+    applyTheme();
+
+    const MEAL_META = {
+      breakfast: { key: 'breakfast', label: '早餐', short: '早' },
+      lunch:     { key: 'lunch',     label: '午餐', short: '午' },
+      dinner:    { key: 'dinner',    label: '晚餐', short: '晚' },
+      snack:     { key: 'snack',     label: '饮品/加餐', short: '饮/加' },
+      day:       { key: 'day',       label: '全天', short: '全天' },
+    };
+
+    const TAGS = ['外卖', '食堂', '自己做', '轻食', '聚餐', '咖啡饮品', '便利店'];
+
+    const STARTER_PRESETS = {
+      breakfast: [
+        { tag: '便利店', note: '包子豆浆', price: 8 },
+        { tag: '食堂', note: '食堂早餐', price: 7 },
+        { tag: '自己做', note: '鸡蛋燕麦', price: 6 },
+        { tag: '咖啡饮品', note: '咖啡+面包', price: 18 },
+      ],
+      lunch: [
+        { tag: '食堂', note: '食堂打菜', price: 15 },
+        { tag: '外卖', note: '外卖快餐', price: 26 },
+        { tag: '轻食', note: '鸡胸肉轻食', price: 28 },
+        { tag: '自己做', note: '自己带饭', price: 12 },
+      ],
+      dinner: [
+        { tag: '自己做', note: '在家做饭', price: 14 },
+        { tag: '外卖', note: '外卖晚餐', price: 28 },
+        { tag: '食堂', note: '食堂晚餐', price: 15 },
+        { tag: '聚餐', note: '下馆子/聚餐', price: 65 },
+      ],
+      snack: [
+        { tag: '咖啡饮品', note: '瑞幸美式', price: 9.9 },
+        { tag: '咖啡饮品', note: '无糖茶/水', price: 6 },
+        { tag: '咖啡饮品', note: '奶茶果茶', price: 18 },
+        { tag: '便利店', note: '水果/酸奶', price: 12 },
+      ],
+      day: [
+        { tag: '食堂', note: '工作日三餐', price: 38 },
+        { tag: '外卖', note: '三餐外卖', price: 65 },
+        { tag: '自己做', note: '全天自己做', price: 28 },
+        { tag: '聚餐', note: '含聚餐全天', price: 110 },
+      ],
+    };
+
+    const QUICK_PRICES = {
+      breakfast: [6, 8, 10, 12, 15, 20],
+      lunch: [12, 15, 18, 22, 28, 35],
+      dinner: [12, 15, 22, 28, 45, 65],
+      snack: [6, 9.9, 12, 15, 18, 28],
+      day: [30, 40, 50, 65, 85, 120],
+    };
+
+    const ITEM_TEMPLATES = [
+      { name: '一水肌酸', mode: 'daily', unit: '勺', total: 100, dose: 1, price: 80, sub: '1 勺 · 09:00' },
+      { name: '维生素 D3', mode: 'daily', unit: '粒', total: 120, dose: 1, price: 68, sub: '1 粒 · 08:30' },
+      { name: '电解质冲剂', mode: 'ondemand', unit: '袋', total: 30, dose: 1, price: 75, sub: '训练中饮用 · 1 袋' },
+    ];
+
+    let state = {
+      scenario: 'cold',
+      tab: 'today',
+      invFilter: 'all',
+      baseMonthNonDiet: 248.5,
+      monthPastDiet: 0,
+      monthPastDietDays: 0,
+      items: [],
+      yesterdayDiet: [],
+      todayDiet: [],
+      history: [],
+      pastTagCounts: {},
+      weekHistory: [],
+      sheetType: null, // 'diet' | 'addItem' | null
+      activeMeal: 'lunch',
+      draftPrice: '',
+      draftTag: '',
+      draftNote: '',
+      tapsInCurrentAction: 0,
+      actionStartTime: 0,
+      lastUndoSnapshot: null,
+      toastTimer: null,
+    };
+
+    function createBaseItems(checkedDaily, checkedWorkout) {
+      return [
+        {
+          id: 'fish', name: '深海鱼油', mode: 'daily', sub: '2 粒 · 08:30',
+          unit: '粒', totalQty: 60, remQty: 36, dose: 2, lastPrice: 120, cost: 4.0,
+          monthlyEst: 120, alertDays: 7, checked: checkedDaily,
+        },
+        {
+          id: 'zma', name: '锌镁片', mode: 'daily', sub: '3 粒 · 22:00',
+          unit: '粒', totalQty: 90, remQty: 15, dose: 3, lastPrice: 89, cost: 2.97,
+          monthlyEst: 89, alertDays: 7, checked: checkedDaily,
+        },
+        {
+          id: 'monster', name: '魔爪 Monster', mode: 'ondemand', sub: '训练日 · 1 罐',
+          unit: '罐', totalQty: 12, remQty: 2, dose: 1, lastPrice: 66, cost: 5.5,
+          monthlyEst: 118, alertDays: 7, checked: checkedWorkout,
+        },
+        {
+          id: 'protein', name: '乳清蛋白粉', mode: 'ondemand', sub: '练后 · 1 勺',
+          unit: '勺', totalQty: 70, remQty: 42, dose: 1, lastPrice: 350, cost: 5.0,
+          monthlyEst: 107, alertDays: 10, checked: checkedWorkout,
+        },
+        {
+          id: 'gym', name: '健身房月卡', mode: 'cycle', sub: '按天自动分摊',
+          unit: '天', totalQty: 30, remQty: 18, dose: 1, lastPrice: 240, cost: 8.0,
+          monthlyEst: 240, alertDays: 7, checked: true,
+        },
+      ];
+    }
+
+    function getItemRemainingDays(item) {
+      if (item.mode === 'cycle') return item.remQty;
+      const uses = Math.floor(item.remQty / item.dose);
+      if (item.mode === 'daily') return uses;
+      return Math.floor(uses / (5 / 7));
+    }
+
+    function isLowStock(item) {
+      const remDays = getItemRemainingDays(item);
+      if (item.mode === 'ondemand') return remDays <= item.alertDays || Math.floor(item.remQty / item.dose) <= 2;
+      return remDays <= item.alertDays;
+    }
+
+    function loadScenario(name) {
+      state.scenario = name;
+      state.sheetType = null;
+      state.lastUndoSnapshot = null;
+
+      document.querySelectorAll('.scenario-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('sc-' + name).classList.add('active');
+      const descEl = document.getElementById('scenarioDesc');
+
+      if (name === 'cold') {
+        state.items = createBaseItems(false, false);
+        state.yesterdayDiet = [];
+        state.todayDiet = [];
+        state.history = [];
+        state.monthPastDiet = 0;
+        state.monthPastDietDays = 0;
+        state.pastTagCounts = {};
+        state.weekHistory = [
+          { day: '一', base: 25.5, diet: 0 },
+          { day: '二', base: 15.0, diet: 0 },
+          { day: '三', base: 25.5, diet: 0 },
+          { day: '四', base: 25.5, diet: 0 },
+          { day: '五', base: 15.0, diet: 0 },
+          { day: '六', base: 25.5, diet: 0 },
+        ];
+        descEl.textContent = '冷启动：0 饮食记录。试试点「午」用内置胶囊 2 秒记完，或点「饮/加」记一杯瑞幸观察自动沉淀。';
+      } else if (name === 'fixed') {
+        state.items = createBaseItems(true, true);
+        state.yesterdayDiet = [
+          { id: 'y1', meal: 'breakfast', tag: '自己做', note: '鸡蛋吐司', price: 8 },
+          { id: 'y2', meal: 'lunch', tag: '食堂', note: '食堂两荤一素', price: 16 },
+          { id: 'y3', meal: 'dinner', tag: '轻食', note: '鸡胸肉拌饭', price: 21 },
+        ];
+        state.todayDiet = [];
+        state.history = [
+          { meal: 'breakfast', tag: '自己做', note: '鸡蛋吐司', price: 8, count: 3 },
+          { meal: 'lunch', tag: '食堂', note: '食堂两荤一素', price: 16, count: 3 },
+          { meal: 'dinner', tag: '轻食', note: '鸡胸肉拌饭', price: 21, count: 2 },
+          { meal: 'snack', tag: '咖啡饮品', note: '瑞幸美式', price: 9.9, count: 3 },
+          { meal: 'snack', tag: '咖啡饮品', note: '无糖茶', price: 6, count: 2 },
+        ];
+        state.monthPastDiet = 158.8;
+        state.monthPastDietDays = 3;
+        state.pastTagCounts = { '自己做': 3, '食堂': 3, '轻食': 2, '咖啡饮品': 4 };
+        state.weekHistory = [
+          { day: '一', base: 25.5, diet: 0 },
+          { day: '二', base: 15.0, diet: 0 },
+          { day: '三', base: 25.5, diet: 0 },
+          { day: '四', base: 25.5, diet: 54.9 },
+          { day: '五', base: 15.0, diet: 48.9 },
+          { day: '六', base: 25.5, diet: 55.0 },
+        ];
+        descEl.textContent = '固定期：点「⚡ 同昨日 ¥45」1 步填满三餐；今天若买了咖啡，直接点底部「+ 瑞幸美式 ¥9.9」免弹窗直加！';
+      } else {
+        state.items = createBaseItems(true, false);
+        state.yesterdayDiet = [
+          { id: 'y1', meal: 'breakfast', tag: '便利店', note: '饭团豆浆', price: 11 },
+          { id: 'y2', meal: 'lunch', tag: '外卖', note: '隆江猪脚饭', price: 24 },
+          { id: 'y3', meal: 'dinner', tag: '外卖', note: '麻辣拌', price: 29 },
+        ];
+        state.todayDiet = [
+          { id: 't1', meal: 'breakfast', tag: '便利店', note: '包子豆浆', price: 9 },
+          { id: 't2', meal: 'lunch', tag: '外卖', note: '隆江猪脚饭', price: 24 },
+          { id: 't3', meal: 'snack', tag: '咖啡饮品', note: '瑞幸美式', price: 9.9 },
+        ];
+        state.history = [
+          { meal: 'breakfast', tag: '自己做', note: '鸡蛋吐司', price: 8, count: 3 },
+          { meal: 'breakfast', tag: '便利店', note: '包子豆浆', price: 9, count: 2 },
+          { meal: 'lunch', tag: '外卖', note: '隆江猪脚饭', price: 24, count: 2 },
+          { meal: 'lunch', tag: '食堂', note: '食堂两荤一素', price: 16, count: 3 },
+          { meal: 'dinner', tag: '轻食', note: '鸡胸肉拌饭', price: 21, count: 2 },
+          { meal: 'dinner', tag: '外卖', note: '麻辣拌', price: 29, count: 1 },
+          { meal: 'snack', tag: '咖啡饮品', note: '瑞幸美式', price: 9.9, count: 4 },
+          { meal: 'snack', tag: '咖啡饮品', note: '奶茶果茶', price: 18, count: 2 },
+          { meal: 'snack', tag: '咖啡饮品', note: '无糖茶', price: 6, count: 2 },
+        ];
+        state.monthPastDiet = 248.8;
+        state.monthPastDietDays = 4;
+        state.pastTagCounts = { '自己做': 3, '食堂': 3, '外卖': 4, '轻食': 2, '便利店': 2, '咖啡饮品': 6 };
+        state.weekHistory = [
+          { day: '一', base: 25.5, diet: 45.0 },
+          { day: '二', base: 15.0, diet: 54.9 },
+          { day: '三', base: 25.5, diet: 45.0 },
+          { day: '四', base: 25.5, diet: 64.0 },
+          { day: '五', base: 15.0, diet: 58.0 },
+          { day: '六', base: 25.5, diet: 72.0 },
+        ];
+        descEl.textContent = '随性期：已买 1 杯瑞幸（亮绿），再点可加第 2 杯；试试切到「库存」和「统计」看完整 3 页联动。';
+      }
+
+      document.getElementById('effortBadge').textContent = '等待体验';
+      closeSheet();
+      render();
+    }
+
+    function fmt(n) { return Number(n || 0).toFixed(2); }
+    function fmtShort(n) {
+      const r = Math.round(n * 10) / 10;
+      return Number.isInteger(r) ? String(r) : r.toFixed(1);
+    }
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function getTodayDietTotal() { return state.todayDiet.reduce((s, e) => s + e.price, 0); }
+    function getTodayItemCosts() {
+      let daily = 0, ondemand = 0, cycle = 0;
+      for (const it of state.items) {
+        if (it.mode === 'cycle') { cycle += it.cost; continue; }
+        if (!it.checked) continue;
+        if (it.mode === 'daily') daily += it.cost;
+        else ondemand += it.cost;
+      }
+      return { daily, ondemand, cycle };
+    }
+
+    function getDailyEstimate() {
+      const baseEst = state.items.reduce((s, it) => s + it.monthlyEst / 30, 0);
+      const totalDiet = state.monthPastDiet + getTodayDietTotal();
+      const totalDays = state.monthPastDietDays + (state.todayDiet.length > 0 ? 1 : 0);
+      const dietAvg = totalDays > 0 ? totalDiet / totalDays : 0;
+      return { total: baseEst + dietAvg, dietAvg, baseEst };
+    }
+
+    function recordEffort(stepsText) {
+      const elapsed = state.actionStartTime ? ((Date.now() - state.actionStartTime) / 1000).toFixed(1) : '0.3';
+      document.getElementById('effortBadge').textContent = `⚡ ${stepsText} · ${elapsed}s`;
+    }
+
+    function showToast(msg, canUndo = false) {
+      const el = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      document.getElementById('toastUndo').style.display = canUndo ? 'inline-block' : 'none';
+      el.classList.add('show');
+      if (state.toastTimer) clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+    }
+
+    function saveUndoSnapshot() {
+      state.lastUndoSnapshot = {
+        todayDiet: JSON.stringify(state.todayDiet),
+        history: JSON.stringify(state.history),
+      };
+    }
+
+    function undoLastAction() {
+      if (!state.lastUndoSnapshot) return;
+      state.todayDiet = JSON.parse(state.lastUndoSnapshot.todayDiet);
+      state.history = JSON.parse(state.lastUndoSnapshot.history);
+      state.lastUndoSnapshot = null;
+      document.getElementById('toast').classList.remove('show');
+      render();
+      showToast('已撤销刚才的操作', false);
+    }
+
+    function learnEntry(meal, tag, note, price) {
+      if (meal === 'day') return;
+      const cleanNote = (note || '').trim();
+      const existing = state.history.find(
+        h => h.meal === meal && h.tag === tag && h.note === cleanNote && Math.abs(h.price - price) < 0.01
+      );
+      if (existing) existing.count += 1;
+      else state.history.unshift({ meal, tag, note: cleanNote, price, count: 1 });
+      state.history.sort((a, b) => b.count - a.count);
+    }
+
+    function removeHistoryItem(idx) {
+      state.history.splice(idx, 1);
+      render();
+      showToast('已从常吃/现买列表移除', false);
+    }
+
+    // 1-Tap Instant Buy directly from Home Card (no sheet needed!)
+    function instantBuyFromHome(idx) {
+      const quickBuys = state.history.filter(h => h.meal === 'snack').slice(0, 4);
+      const item = quickBuys[idx];
+      if (!item) return;
+      state.actionStartTime = Date.now() - 250;
+      saveUndoSnapshot();
+      state.todayDiet = state.todayDiet.filter(e => e.meal !== 'day');
+      state.todayDiet.push({
+        id: 'buy-' + Date.now(),
+        meal: 'snack',
+        tag: item.tag,
+        note: item.note,
+        price: item.price,
+      });
+      learnEntry('snack', item.tag, item.note, item.price);
+      recordEffort('首页免弹窗 1 下直加');
+      render();
+      showToast(`已现买直加 · ${item.note || item.tag} +¥${fmtShort(item.price)}`, true);
+    }
+
+    function copyYesterdayDiet() {
+      if (state.yesterdayDiet.length === 0) return;
+      state.actionStartTime = Date.now() - 300;
+      saveUndoSnapshot();
+      state.todayDiet = state.yesterdayDiet.map((e, idx) => ({ ...e, id: 'copy-' + Date.now() + '-' + idx }));
+      recordEffort('1 步复刻昨日 3 餐');
+      render();
+      showToast(`已沿用昨日三餐 · ¥${fmtShort(getTodayDietTotal())}`, true);
+    }
+
+    // Stock Items Actions
+    function toggleItem(id) {
+      const it = state.items.find(i => i.id === id);
+      if (!it || it.mode === 'cycle') return;
+      it.checked = !it.checked;
+      it.remQty = Math.max(0, it.remQty + (it.checked ? -it.dose : it.dose));
+      render();
+    }
+
+    function checkAllDaily() {
+      state.items.forEach(i => {
+        if (i.mode === 'daily' && !i.checked) {
+          i.checked = true;
+          i.remQty = Math.max(0, i.remQty - i.dose);
+        }
+      });
+      render();
+      showToast('今日固定补剂已全部打卡', false);
+    }
+
+    function toggleWorkoutPack() {
+      const pack = state.items.filter(i => i.mode === 'ondemand');
+      const allChecked = pack.every(i => i.checked);
+      pack.forEach(i => {
+        if (allChecked && i.checked) { i.checked = false; i.remQty += i.dose; }
+        else if (!allChecked && !i.checked) { i.checked = true; i.remQty = Math.max(0, i.remQty - i.dose); }
+      });
+      render();
+      showToast(allChecked ? '已取消训练日套装' : '训练日套装已一键打卡', false);
+    }
+
+    function restockItem(id) {
+      const it = state.items.find(i => i.id === id);
+      if (!it) return;
+      if (it.mode === 'cycle') {
+        it.remQty += 30;
+        it.totalQty = Math.max(it.totalQty, it.remQty);
+        showToast(`${it.name} 已续期 +30 天`, false);
+      } else {
+        it.remQty += it.totalQty;
+        showToast(`${it.name} 已补货 +${it.totalQty}${it.unit}`, false);
+      }
+      render();
+    }
+
+    function addStockItemFromTemplate(idx) {
+      const t = ITEM_TEMPLATES[idx];
+      if (!t) return;
+      if (state.items.some(i => i.name === t.name)) {
+        showToast(`${t.name} 已在库存中`, false);
+        closeSheet();
+        return;
+      }
+      const perUse = (t.price / t.total) * t.dose;
+      state.items.push({
+        id: 'item-' + Date.now(),
+        name: t.name,
+        mode: t.mode,
+        sub: t.sub,
+        unit: t.unit,
+        totalQty: t.total,
+        remQty: t.total,
+        dose: t.dose,
+        lastPrice: t.price,
+        cost: perUse,
+        monthlyEst: t.mode === 'daily' ? perUse * 30 : perUse * 21,
+        alertDays: 7,
+        checked: false,
+      });
+      closeSheet();
+      render();
+      showToast(`已添加到库存 · ${t.name}`, false);
+    }
+
+    // Navigation & Sheets
+    function switchTab(tab) {
+      state.tab = tab;
+      ['today', 'inventory', 'stats'].forEach(t => {
+        document.getElementById('nav-' + t).classList.toggle('active', t === tab);
+      });
+      document.getElementById('phoneScroll').scrollTop = 0;
+      render();
+    }
+
+    function setInvFilter(f) { state.invFilter = f; render(); }
+
+    function openDietSheet(meal) {
+      state.sheetType = 'diet';
+      state.activeMeal = meal || 'lunch';
+      state.draftPrice = '';
+      state.draftTag = '';
+      state.draftNote = '';
+      state.tapsInCurrentAction = 1;
+      state.actionStartTime = Date.now();
+      renderSheet();
+      document.getElementById('sheetBackdrop').classList.add('open');
+    }
+
+    function openAddItemSheet() {
+      state.sheetType = 'addItem';
+      renderSheet();
+      document.getElementById('sheetBackdrop').classList.add('open');
+    }
+
+    function closeSheet() {
+      state.sheetType = null;
+      document.getElementById('sheetBackdrop').classList.remove('open');
+    }
+
+    function handleBackdropClick(e) { if (e.target.id === 'sheetBackdrop') closeSheet(); }
+
+    function selectSheetMeal(meal) {
+      state.activeMeal = meal;
+      state.draftPrice = '';
+      state.draftTag = '';
+      state.draftNote = '';
+      renderSheet();
+    }
+
+    function instantLogFrequent(idx) {
+      const learned = state.history.filter(h => h.meal === state.activeMeal).slice(0, 4);
+      const item = learned[idx];
+      if (!item) return;
+      saveUndoSnapshot();
+      state.todayDiet = state.todayDiet.filter(e => e.meal !== 'day');
+      state.todayDiet.push({
+        id: 'diet-' + Date.now(),
+        meal: state.activeMeal,
+        tag: item.tag,
+        note: item.note,
+        price: item.price,
+      });
+      learnEntry(state.activeMeal, item.tag, item.note, item.price);
+      closeSheet();
+      recordEffort('点常吃 1 步直记');
+      render();
+      showToast(`已记${MEAL_META[state.activeMeal].label} · ${item.note || item.tag} ¥${fmtShort(item.price)}`, true);
+    }
+
+    function applyPreset(idx) {
+      const p = (STARTER_PRESETS[state.activeMeal] || [])[idx];
+      if (!p) return;
+      state.tapsInCurrentAction += 1;
+      state.draftPrice = String(p.price);
+      state.draftTag = p.tag;
+      state.draftNote = p.note;
+      renderSheet();
+    }
+
+    function setDraftPrice(val) { state.tapsInCurrentAction += 1; state.draftPrice = String(val); renderSheet(); }
+    function adjustDraftPrice(delta) {
+      state.tapsInCurrentAction += 1;
+      const cur = parseFloat(state.draftPrice) || 0;
+      const next = Math.max(0, Math.round((cur + delta) * 10) / 10);
+      state.draftPrice = next > 0 ? String(next) : '';
+      renderSheet();
+    }
+    function selectDraftTag(tag) { state.tapsInCurrentAction += 1; state.draftTag = state.draftTag === tag ? '' : tag; renderSheet(); }
+    function handlePriceInput(val) { state.draftPrice = val; updateSubmitButton(); }
+    function handleNoteInput(val) { state.draftNote = val; }
+
+    function updateSubmitButton() {
+      const btn = document.getElementById('sheetSubmitBtn');
+      if (!btn) return;
+      const p = parseFloat(state.draftPrice);
+      const valid = Number.isFinite(p) && p > 0;
+      btn.disabled = !valid;
+      const label = state.activeMeal === 'day' ? '记为今日总餐费' : `记入${MEAL_META[state.activeMeal].label}`;
+      btn.textContent = valid ? `${label} · ¥${fmtShort(p)}` : label;
+    }
+
+    function submitDietDraft() {
+      const price = parseFloat(state.draftPrice);
+      if (!Number.isFinite(price) || price <= 0) return;
+
+      saveUndoSnapshot();
+      const tag = state.draftTag || (state.activeMeal === 'snack' ? '咖啡饮品' : '外卖');
+      const note = (state.draftNote || '').trim();
+
+      if (state.activeMeal === 'day') {
+        state.todayDiet = [{ id: 'day-' + Date.now(), meal: 'day', tag, note: note || '今日总餐费', price }];
+      } else {
+        state.todayDiet = state.todayDiet.filter(e => e.meal !== 'day');
+        state.todayDiet.push({ id: 'diet-' + Date.now(), meal: state.activeMeal, tag, note, price });
+        learnEntry(state.activeMeal, tag, note, price);
+      }
+
+      const steps = Math.max(2, state.tapsInCurrentAction + 1);
+      closeSheet();
+      recordEffort(`${steps} 步快速完成`);
+      render();
+      showToast(`已记${MEAL_META[state.activeMeal].label} · ${note || tag} ¥${fmtShort(price)}`, true);
+    }
+
+    function deleteDietEntry(id) {
+      saveUndoSnapshot();
+      state.todayDiet = state.todayDiet.filter(e => e.id !== id);
+      render();
+      if (state.sheetType === 'diet') renderSheet();
+      showToast('已删除该笔记录', true);
+    }
+
+    function renderSheet() {
+      if (state.sheetType === 'addItem') {
+        document.getElementById('sheetTitle').textContent = '添加库存物品（原有功能）';
+        document.getElementById('sheetBody').innerHTML = `
+          <p style="margin:0; font-size:12px; color:var(--ink-secondary); line-height:1.5;">
+            右上角保持原有 <strong>添加囤货/周期物品</strong> 职责（会进入「库存」页并追踪余量）。日常三餐和现买咖啡无需在这里建档，直接点首页「今日饮食」即可。
+          </p>
+          <div>
+            <p class="field-label"><span>快捷补剂模板（点一下体验新增入库）</span></p>
+            <div class="logged-list">
+              ${ITEM_TEMPLATES.map((t, i) => `
+                <div class="logged-item" style="cursor:pointer;" onclick="addStockItemFromTemplate(${i})">
+                  <div>
+                    <div style="font-weight:600; color:var(--ink);">${t.name}</div>
+                    <div style="font-size:11px; color:var(--ink-muted);">${t.total}${t.unit} · ¥${t.price} · ${t.mode === 'daily' ? '每日固定' : '训练补给'}</div>
+                  </div>
+                  <span class="ghost-action">+ 入库</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const meal = state.activeMeal;
+      const meta = MEAL_META[meal];
+      document.getElementById('sheetTitle').textContent = meal === 'day' ? '速记今日总餐费' : `记一笔 · ${meta.label}`;
+
+      const mealEntries = state.todayDiet.filter(e => e.meal === meal);
+      const learned = state.history.filter(h => h.meal === meal).slice(0, 4);
+      const presets = STARTER_PRESETS[meal] || [];
+      const quickPrices = QUICK_PRICES[meal] || [10, 15, 20, 30, 50];
+      const parsedPrice = parseFloat(state.draftPrice);
+      const validPrice = Number.isFinite(parsedPrice) && parsedPrice > 0;
+
+      let html = `<div class="meal-tabs">`;
+      ['breakfast', 'lunch', 'dinner', 'snack', 'day'].forEach(k => {
+        html += `<button type="button" class="meal-tab ${k === meal ? 'active' : ''}" onclick="selectSheetMeal('${k}')">${MEAL_META[k].short}</button>`;
+      });
+      html += `</div>`;
+
+      if (meal === 'snack') {
+        html += `<div style="padding:8px 11px; border-radius:12px; background:var(--surface-subtle); font-size:11.5px; color:var(--ink-secondary); line-height:1.45;">
+          适用于每天现买、不囤货的消费（如咖啡、无糖茶、奶茶）：<strong>买了就记，没买今天就是 0，不进库存</strong>；记过 1 次后会自动出现在首页「现买直加」栏。
+        </div>`;
+      }
+
+      if (mealEntries.length > 0) {
+        html += `<div>
+          <p class="field-label"><span>今日${meta.label}已记 (${mealEntries.length} 笔)</span><span class="field-hint">下方可继续追加</span></p>
+          <div class="logged-list">`;
+        mealEntries.forEach(e => {
+          html += `<div class="logged-item">
+            <span>${escapeHtml(e.note ? `${e.tag} · ${e.note}` : e.tag)}</span>
+            <span style="display:inline-flex; align-items:center; gap:6px;">
+              <strong class="tabular-nums">¥${fmtShort(e.price)}</strong>
+              <button type="button" class="logged-item-del" onclick="deleteDietEntry('${e.id}')">删</button>
+            </span>
+          </div>`;
+        });
+        html += `</div></div>`;
+      }
+
+      if (learned.length > 0 && meal !== 'day') {
+        html += `<div>
+          <p class="field-label"><span>⚡ 你的常吃/常买（点一下直接记）</span><span class="field-hint">自动沉淀</span></p>
+          <div class="chip-wrap">`;
+        learned.forEach((h, i) => {
+          html += `<button type="button" class="quick-chip frequent" onclick="instantLogFrequent(${i})">
+            <span>⚡ ${escapeHtml(h.note || h.tag)}</span>
+            <span class="chip-price tabular-nums">¥${fmtShort(h.price)}</span>
+          </button>`;
+        });
+        html += `</div></div>`;
+      }
+
+      html += `<div>
+        <p class="field-label">
+          <span>${learned.length === 0 ? '点一下快速填入（不用打字）' : '换个口味 · 快捷模板'}</span>
+          <span class="field-hint">填入后可微调金额</span>
+        </p>
+        <div class="chip-wrap">`;
+      presets.forEach((p, i) => {
+        const isSel = state.draftTag === p.tag && state.draftNote === p.note;
+        html += `<button type="button" class="quick-chip ${isSel ? 'selected' : ''}" onclick="applyPreset(${i})">
+          <span>${escapeHtml(p.note)}</span>
+          <span class="chip-price tabular-nums">¥${p.price}</span>
+        </button>`;
+      });
+      html += `</div></div>`;
+
+      html += `<div>
+        <p class="field-label"><span>花了多少</span><span class="field-hint">必填</span></p>
+        <div class="amount-box">
+          <span class="yen">¥</span>
+          <input class="amount-input" type="number" inputmode="decimal" placeholder="0" value="${escapeHtml(state.draftPrice)}" oninput="handlePriceInput(this.value)" />
+          <div class="step-btns">
+            <button type="button" class="step-btn" onclick="adjustDraftPrice(-2)">-2</button>
+            <button type="button" class="step-btn" onclick="adjustDraftPrice(2)">+2</button>
+            <button type="button" class="step-btn" onclick="adjustDraftPrice(5)">+5</button>
+          </div>
+        </div>
+        <div class="chip-wrap" style="margin-top:8px;">`;
+      quickPrices.forEach(p => {
+        html += `<button type="button" class="quick-chip ${parseFloat(state.draftPrice) === p ? 'selected' : ''}" onclick="setDraftPrice(${p})">¥${p}</button>`;
+      });
+      html += `</div></div>`;
+
+      html += `<div>
+        <p class="field-label"><span>大概怎么吃的</span><span class="field-hint">定性标签 · 不算热量</span></p>
+        <div class="chip-wrap">`;
+      TAGS.forEach(t => {
+        html += `<button type="button" class="quick-chip ${state.draftTag === t ? 'selected' : ''}" onclick="selectDraftTag('${t}')">${t}</button>`;
+      });
+      html += `</div>
+        <input class="note-input" style="margin-top:9px;" type="text" maxlength="20" placeholder="可选短备注：如 牛肉面 / 瑞幸生椰拿铁" value="${escapeHtml(state.draftNote)}" oninput="handleNoteInput(this.value)" />
+      </div>`;
+
+      const btnText = validPrice
+        ? `${meal === 'day' ? '记为今日总餐费' : '记入' + meta.label} · ¥${fmtShort(parsedPrice)}`
+        : (meal === 'day' ? '记为今日总餐费' : `记入${meta.label}`);
+
+      html += `<button type="button" class="submit-btn" id="sheetSubmitBtn" ${validPrice ? '' : 'disabled'} onclick="submitDietDraft()">${btnText}</button>`;
+      document.getElementById('sheetBody').innerHTML = html;
+    }
+
+    function renderTodayView() {
+      const itemCosts = getTodayItemCosts();
+      const dietTotal = getTodayDietTotal();
+      const todayTotal = itemCosts.daily + itemCosts.ondemand + itemCosts.cycle + dietTotal;
+      const monthTotal = state.baseMonthNonDiet + state.monthPastDiet + dietTotal;
+      const est = getDailyEstimate();
+
+      const hasYesterday = state.yesterdayDiet.length > 0;
+      const yesterdayTotal = state.yesterdayDiet.reduce((s, e) => s + e.price, 0);
+      const yesterdayPreview = state.yesterdayDiet.map(e => e.note || e.tag).join(' · ');
+      const dayLump = state.todayDiet.find(e => e.meal === 'day');
+      const quickBuys = state.history.filter(h => h.meal === 'snack').slice(0, 4);
+
+      let html = `
+        <header class="app-header">
+          <div>
+            <p class="app-date">12月13日 · 周日</p>
+            <h1 class="app-title">日耗</h1>
+          </div>
+          <button class="primary-pill" type="button" onclick="openAddItemSheet()">
+            <span>+</span>
+            <span>添加物品</span>
+          </button>
+        </header>
+
+        <section class="hero-card">
+          <div class="hero-top">
+            <span class="hero-label">今日花费</span>
+            ${itemCosts.ondemand > 0 ? '<span class="badge-ok">训练日</span>' : ''}
+          </div>
+          <div class="hero-amount tabular-nums">
+            <span class="hero-yen">¥</span>
+            <span class="hero-num">${fmt(todayTotal)}</span>
+          </div>
+          <div class="hero-grid">
+            <div>
+              <p class="hero-stat-label">日均预估</p>
+              <p class="hero-stat-val tabular-nums">¥${fmt(est.total)}</p>
+            </div>
+            <div>
+              <p class="hero-stat-label">本月累计</p>
+              <p class="hero-stat-val tabular-nums">¥${fmt(monthTotal)}</p>
+            </div>
+            <div>
+              <p class="hero-stat-label">今日构成</p>
+              <p class="hero-stat-val muted tabular-nums">
+                补 ¥${fmtShort(itemCosts.daily + itemCosts.cycle + itemCosts.ondemand)} · 餐 ¥${fmtShort(dietTotal)}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <div class="section-title-wrap">
+              <h2 class="section-title">今日饮食</h2>
+              <span class="section-meta tabular-nums">${dietTotal > 0 ? '¥' + fmtShort(dietTotal) : '未记录'}</span>
+            </div>
+            <div class="section-actions">
+              ${state.todayDiet.length === 0 && hasYesterday ? `
+                <button type="button" class="ghost-action highlight" onclick="copyYesterdayDiet()" title="${escapeHtml(yesterdayPreview)}">
+                  <span>⚡ 同昨日 ¥${fmtShort(yesterdayTotal)}</span>
+                </button>
+              ` : ''}
+              <button type="button" class="ghost-action" onclick="openDietSheet('${dayLump ? 'lunch' : 'day'}')">${dayLump ? '改分餐' : '一口价'}</button>
+            </div>
+          </div>
+
+          <div class="diet-card">
+      `;
+
+      if (dayLump) {
+        html += `<div class="lump-card" onclick="openDietSheet('day')">
+          <div>
+            <div style="font-size:13px; font-weight:600; color:var(--ink);">今日总餐费（一口价）</div>
+            <div style="font-size:11px; color:var(--ink-secondary); margin-top:2px;">${escapeHtml(dayLump.tag)} · ${escapeHtml(dayLump.note)}</div>
+          </div>
+          <div class="tabular-nums" style="font-size:15px; font-weight:600; color:var(--ink);">¥${fmtShort(dayLump.price)}</div>
+        </div>`;
+      } else {
+        html += `<div class="meal-grid">`;
+        ['breakfast', 'lunch', 'dinner', 'snack'].forEach(k => {
+          const m = MEAL_META[k];
+          const entries = state.todayDiet.filter(e => e.meal === k);
+          const sum = entries.reduce((s, e) => s + e.price, 0);
+          const topLearned = state.history.find(h => h.meal === k);
+
+          if (entries.length > 0) {
+            const summary = entries.map(e => e.note || e.tag).join('+');
+            html += `<button type="button" class="meal-slot filled" onclick="openDietSheet('${k}')">
+              <div class="meal-slot-top">
+                <span class="meal-slot-name">${m.short}</span>
+                <span class="meal-slot-price tabular-nums">¥${fmtShort(sum)}</span>
+              </div>
+              <div class="meal-slot-desc">${escapeHtml(summary)}</div>
+            </button>`;
+          } else {
+            const hint = topLearned ? `${topLearned.note || topLearned.tag}` : (k === 'snack' ? '咖啡/加餐' : '快记');
+            html += `<button type="button" class="meal-slot" onclick="openDietSheet('${k}')">
+              <div class="meal-slot-top">
+                <span class="meal-slot-name">${m.short}</span>
+                <span class="meal-slot-plus">+</span>
+              </div>
+              <div class="meal-slot-desc">${escapeHtml(hint)}</div>
+            </button>`;
+          }
+        });
+        html += `</div>`;
+      }
+
+      // Instant Buy-as-you-go strip (only appears once learned — e.g. daily coffee, tap to +1, ignore if didn't buy!)
+      if (quickBuys.length > 0 && !dayLump) {
+        html += `<div class="quick-buy-bar">
+          <span class="quick-buy-label">现买直加</span>`;
+        quickBuys.forEach((qb, idx) => {
+          const countToday = state.todayDiet.filter(
+            e => e.meal === 'snack' && (e.note || e.tag) === (qb.note || qb.tag)
+          ).length;
+          html += `<button type="button" class="instant-buy-pill ${countToday > 0 ? 'bought' : ''}" onclick="instantBuyFromHome(${idx})">
+            <span>+ ${escapeHtml(qb.note || qb.tag)}${countToday > 0 ? ` ×${countToday}` : ''}</span>
+            <span class="ib-price tabular-nums">¥${fmtShort(qb.price)}</span>
+          </button>`;
+        });
+        html += `</div>`;
+      } else if (state.todayDiet.length === 0 && !hasYesterday) {
+        html += `<div style="margin-top:6px; padding:0 2px; font-size:10.5px; color:var(--ink-muted);">
+          无需建菜单 · 点任意一餐快记；咖啡等现买项放「饮/加」
+        </div>`;
+      }
+
+      html += `</div></section>`;
+
+      // Section 1: Daily Fixed Supplements
+      const dailyItems = state.items.filter(i => i.mode === 'daily');
+      const checkedDailyCount = dailyItems.filter(i => i.checked).length;
+      html += `<section class="section">
+        <div class="section-head">
+          <div class="section-title-wrap">
+            <h2 class="section-title">每日固定</h2>
+            <span class="section-meta tabular-nums" style="color:var(--ink-muted); font-weight:500;">${checkedDailyCount}/${dailyItems.length}</span>
+          </div>
+          ${checkedDailyCount < dailyItems.length ? `<button type="button" class="text-link" style="color:var(--ink); font-weight:600;" onclick="checkAllDaily()">✓ 一键打卡</button>` : ''}
+        </div>
+        <div class="item-list">`;
+      dailyItems.forEach(it => {
+        html += `<div class="item-row" onclick="toggleItem('${it.id}')">
+          <div class="item-left">
+            <span class="check-dot ${it.checked ? 'checked' : ''}">✓</span>
+            <div>
+              <div class="item-name ${it.checked ? 'checked' : ''}">${it.name}</div>
+              <div class="item-sub">${it.sub} · 剩 ${it.remQty}${it.unit}</div>
+            </div>
+          </div>
+          <span class="item-cost tabular-nums">¥${fmt(it.cost)}</span>
+        </div>`;
+      });
+      html += `</div></section>`;
+
+      // Section 2: On-demand / Workout Supplies
+      const workoutItems = state.items.filter(i => i.mode === 'ondemand');
+      const allWorkoutChecked = workoutItems.length > 0 && workoutItems.every(i => i.checked);
+      html += `<section class="section">
+        <div class="section-head">
+          <div class="section-title-wrap">
+            <h2 class="section-title">训练补给</h2>
+            <span class="section-meta tabular-nums" style="color:var(--ink-muted); font-weight:500;">${workoutItems.filter(i => i.checked).length}/${workoutItems.length}</span>
+          </div>
+          <button type="button" class="ghost-action ${allWorkoutChecked ? 'highlight' : ''}" onclick="toggleWorkoutPack()">
+            ${allWorkoutChecked ? '✓ 今日已练' : '⚡ 训练日套装'}
+          </button>
+        </div>
+        <div class="item-list">`;
+      workoutItems.forEach(it => {
+        html += `<div class="item-row" onclick="toggleItem('${it.id}')">
+          <div class="item-left">
+            <span class="check-dot ${it.checked ? 'checked' : ''}">✓</span>
+            <div>
+              <div class="item-name ${it.checked ? 'checked' : ''}">${it.name}</div>
+              <div class="item-sub">${it.sub} · 剩 ${it.remQty}${it.unit}</div>
+            </div>
+          </div>
+          <span class="item-cost tabular-nums">¥${fmt(it.cost)}</span>
+        </div>`;
+      });
+      html += `</div></section>`;
+
+      // Section 3: Cycle Items
+      const cycleItems = state.items.filter(i => i.mode === 'cycle');
+      html += `<section class="section">
+        <div class="section-head">
+          <div class="section-title-wrap"><h2 class="section-title">固定周期</h2></div>
+        </div>
+        <div class="item-list">`;
+      cycleItems.forEach(it => {
+        html += `<div class="item-row" style="cursor:default;">
+          <div class="item-left">
+            <span class="check-dot checked">✓</span>
+            <div>
+              <div class="item-name">${it.name}</div>
+              <div class="item-sub">${it.sub} · 还剩 ${it.remQty} 天</div>
+            </div>
+          </div>
+          <span class="item-cost tabular-nums">¥${fmt(it.cost)}/天</span>
+        </div>`;
+      });
+      html += `</div></section>`;
+
+      return html;
+    }
+
+    function renderInventoryView() {
+      const lowCount = state.items.filter(isLowStock).length;
+      const filters = [
+        { k: 'all', label: '全部' },
+        { k: 'low', label: `需补货${lowCount > 0 ? ` (${lowCount})` : ''}` },
+        { k: 'daily', label: '每日' },
+        { k: 'ondemand', label: '训练按需' },
+        { k: 'cycle', label: '周期' },
+      ];
+
+      const list = state.items
+        .filter(it => {
+          if (state.invFilter === 'all') return true;
+          if (state.invFilter === 'low') return isLowStock(it);
+          return it.mode === state.invFilter;
+        })
+        .sort((a, b) => getItemRemainingDays(a) - getItemRemainingDays(b));
+
+      const modeNames = { daily: '每日', ondemand: '按需', cycle: '周期' };
+
+      let html = `
+        <header class="app-header">
+          <div>
+            <h1 class="app-title" style="margin-top:0;">库存与物品</h1>
+            <p class="app-date" style="margin-top:2px;">共 ${state.items.length} 项${lowCount > 0 ? ` · ${lowCount} 项建议补货` : ' · 库存充足'}</p>
+          </div>
+          <button class="primary-pill" type="button" onclick="openAddItemSheet()">
+            <span>+</span>
+            <span>新增</span>
+          </button>
+        </header>
+
+        <div class="filter-row">
+          ${filters.map(f => `<button type="button" class="filter-pill ${state.invFilter === f.k ? 'active' : ''}" onclick="setInvFilter('${f.k}')">${f.label}</button>`).join('')}
+        </div>
+      `;
+
+      if (list.length === 0) {
+        html += `<div class="diet-card" style="text-align:center; padding:26px 14px; color:var(--ink-muted); font-size:12.5px;">该分类下暂无物品</div>`;
+      } else {
+        list.forEach(it => {
+          const remDays = getItemRemainingDays(it);
+          const low = isLowStock(it);
+          const pct = Math.max(4, Math.min(100, Math.round((it.remQty / Math.max(1, it.totalQty)) * 100)));
+          html += `<div class="inv-card">
+            <div class="inv-top">
+              <div>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <strong style="font-size:14.5px; color:var(--ink);">${it.name}</strong>
+                  <span style="font-size:10px; padding:2px 6px; border-radius:999px; background:var(--surface-subtle); color:var(--ink-secondary);">${modeNames[it.mode]}</span>
+                  ${low ? `<span class="badge-warn">快用完</span>` : ''}
+                </div>
+                <div style="font-size:11.5px; color:var(--ink-secondary); margin-top:3px;">
+                  ${it.mode === 'cycle'
+                    ? `还剩 ${it.remQty} 天 · 日均 ¥${fmt(it.cost)}`
+                    : `剩 ${it.remQty}/${it.totalQty} ${it.unit} · 约可用 ${remDays} 天 · 每次 ¥${fmt(it.cost)}`}
+                </div>
+              </div>
+              <button type="button" class="ghost-action ${low ? 'highlight' : ''}" onclick="restockItem('${it.id}')">
+                ${it.mode === 'cycle' ? '续期' : '补货'}
+              </button>
+            </div>
+            <div class="inv-progress-track">
+              <div class="inv-progress-fill ${low ? 'low' : ''}" style="width:${pct}%;"></div>
+            </div>
+            <div class="inv-foot">
+              <span>${it.sub}</span>
+              <span class="tabular-nums">月均约 ¥${Math.round(it.monthlyEst)}</span>
+            </div>
+          </div>`;
+        });
+      }
+
+      html += `<div class="inv-note-box">
+        <strong>边界清晰：</strong>库存页仅管理需要囤货或按期续费的物品（补剂、蛋白粉、月卡等）。日常三餐和每天现买的咖啡/饮品不走库存，直接在「今日」记录即可。
+      </div>`;
+
+      return html;
+    }
+
+    function renderStatsView() {
+      const itemCosts = getTodayItemCosts();
+      const todayBase = itemCosts.daily + itemCosts.ondemand + itemCosts.cycle;
+      const dietToday = getTodayDietTotal();
+      const monthDiet = state.monthPastDiet + dietToday;
+      const monthOther = state.baseMonthNonDiet;
+      const monthAll = monthDiet + monthOther;
+      const dietPct = monthAll > 0 ? Math.round((monthDiet / monthAll) * 100) : 0;
+
+      const totalDays = state.monthPastDietDays + (state.todayDiet.length > 0 ? 1 : 0);
+      const dietDailyAvg = totalDays > 0 ? monthDiet / totalDays : 0;
+
+      const tagMap = { ...state.pastTagCounts };
+      state.todayDiet.forEach(e => { tagMap[e.tag] = (tagMap[e.tag] || 0) + 1; });
+      const sortedTags = Object.entries(tagMap).sort((a, b) => b[1] - a[1]);
+
+      const weekData = [...state.weekHistory, { day: '今', base: todayBase, diet: dietToday }];
+      const maxDay = Math.max(40, ...weekData.map(d => d.base + d.diet));
+
+      let html = `
+        <header class="app-header">
+          <div>
+            <p class="app-date">12月花费分析</p>
+            <h1 class="app-title">统计</h1>
+          </div>
+        </header>
+
+        <section class="hero-card">
+          <span class="hero-label">本月总开销（补给 + 日常饮食）</span>
+          <div class="hero-amount tabular-nums">
+            <span class="hero-yen">¥</span>
+            <span class="hero-num">${fmt(monthAll)}</span>
+          </div>
+          <div class="hero-grid" style="grid-template-columns:1fr 1fr;">
+            <div>
+              <p class="hero-stat-label">本月餐饮累计</p>
+              <p class="hero-stat-val tabular-nums">¥${fmt(monthDiet)} (${dietPct}%)</p>
+            </div>
+            <div>
+              <p class="hero-stat-label">餐饮日均</p>
+              <p class="hero-stat-val tabular-nums">¥${fmt(dietDailyAvg)} / 天</p>
+            </div>
+          </div>
+          <div class="stat-bar-track">
+            <div class="stat-bar-seg" style="width:${dietPct}%; background:var(--accent);"></div>
+            <div class="stat-bar-seg" style="width:${100 - dietPct}%; background:var(--border-strong);"></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; margin-top:6px; font-size:11px; color:var(--ink-muted);">
+            <span>日常饮食 ¥${fmtShort(monthDiet)}</span>
+            <span>补剂/训练/月卡 ¥${fmtShort(monthOther)}</span>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">近 7 天花费构成</h2>
+            <span style="font-size:10.5px; color:var(--ink-muted);">深色: 饮食 · 浅色: 补给</span>
+          </div>
+          <div class="diet-card" style="padding:12px 14px;">
+            <div class="week-bars">
+              ${weekData.map(d => {
+                const total = d.base + d.diet;
+                const baseH = Math.round((d.base / maxDay) * 68);
+                const dietH = Math.round((d.diet / maxDay) * 68);
+                return `<div class="week-col">
+                  <span class="week-val tabular-nums">${total > 0 ? Math.round(total) : ''}</span>
+                  <div class="week-stack" style="height:${Math.max(4, baseH + dietH)}px;">
+                    <div style="height:${baseH}px; background:var(--border-strong);"></div>
+                    <div style="height:${dietH}px; background:var(--accent);"></div>
+                  </div>
+                  <span class="week-day">${d.day}</span>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">近期怎么吃的（定性分布 · 不算热量）</h2>
+          </div>
+          <div class="diet-card" style="padding:12px;">
+            ${sortedTags.length === 0
+              ? `<p style="margin:4px; font-size:12px; color:var(--ink-muted);">还没有饮食记录，去「今日」记一餐就会自动生成。</p>`
+              : `<div class="tag-stat-grid" style="margin-top:0;">
+                  ${sortedTags.map(([tag, cnt]) => `<span class="tag-stat-chip">${escapeHtml(tag)} <span class="tabular-nums">${cnt} 次</span></span>`).join('')}
+                </div>`
+            }
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">已自动沉淀的「常吃 / 现买项」</h2>
+          </div>
+          <div class="diet-card" style="padding:10px;">
+            ${state.history.length === 0
+              ? `<p style="margin:4px; font-size:12px; color:var(--ink-muted);">冷启动零配置：记过一次即自动沉淀；饮品/加餐会自动显示到首页「现买直加」栏。</p>`
+              : `<div class="logged-list">
+                  ${state.history.slice(0, 6).map((h, i) => `
+                    <div class="logged-item">
+                      <span><strong>${MEAL_META[h.meal].short}</strong> · ${escapeHtml(h.note || h.tag)} <span style="color:var(--ink-muted); font-size:10.5px;">(${h.tag})</span></span>
+                      <span style="display:inline-flex; align-items:center; gap:6px;">
+                        <span class="tabular-nums" style="color:var(--ink-secondary);">¥${fmtShort(h.price)} · ${h.count}次</span>
+                        <button type="button" class="logged-item-del" onclick="removeHistoryItem(${i})">移除</button>
+                      </span>
+                    </div>
+                  `).join('')}
+                </div>`
+            }
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">原有消耗品月均预估</h2>
+          </div>
+          <div class="item-list">
+            ${state.items.slice().sort((a, b) => b.monthlyEst - a.monthlyEst).map(it => `
+              <div class="item-row" style="cursor:default;">
+                <div>
+                  <div class="item-name">${it.name}</div>
+                  <div class="item-sub">${it.sub}</div>
+                </div>
+                <span class="item-cost tabular-nums">¥${Math.round(it.monthlyEst)}/月</span>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      `;
+
+      return html;
+    }
+
+    function render() {
+      const lowCount = state.items.filter(isLowStock).length;
+      const badge = document.getElementById('invBadge');
+      badge.textContent = String(lowCount);
+      badge.style.display = lowCount > 0 ? 'inline-flex' : 'none';
+
+      const container = document.getElementById('phoneScroll');
+      if (state.tab === 'today') container.innerHTML = renderTodayView();
+      else if (state.tab === 'inventory') container.innerHTML = renderInventoryView();
+      else container.innerHTML = renderStatsView();
+    }
+
+    loadScenario('cold');
+  </script>
+</body>
+</html>

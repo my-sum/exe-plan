@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { CostItem, ItemIconKey, ItemMode } from '../types';
 import { QUICK_TEMPLATES } from '../data/presets';
 import { formatCurrency } from '../utils/calculations';
 import { getTodayStr } from '../utils/date';
 import { inferIconKey, ITEM_ICON_OPTIONS, resolveItemIconKey } from '../utils/icons';
+import { useLockBodyScroll, useViewportMetrics } from '../utils/useVisualViewport';
 
 interface ItemFormSheetProps {
   initialItem: CostItem | null;
@@ -25,6 +26,8 @@ export const ItemFormSheet: React.FC<ItemFormSheetProps> = ({
   onSave,
   onDelete,
 }) => {
+  useLockBodyScroll();
+  const { keyboardHeight } = useViewportMetrics();
   const isEditing = Boolean(initialItem);
 
   const [mode, setMode] = useState<ItemMode>(initialItem?.mode || 'daily');
@@ -225,50 +228,61 @@ export const ItemFormSheet: React.FC<ItemFormSheetProps> = ({
     onClose();
   };
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-[2px] animate-fade-in"
-      onClick={onClose}
-    >
-      <div
-        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-[var(--surface)] px-5 pb-8 pt-4 shadow-2xl animate-sheet-up safe-bottom no-scrollbar"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-strong)]" />
+  const canSubmit = name.trim().length > 0;
 
-        <div className="flex items-center justify-between">
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="fixed inset-0 z-50 flex flex-col bg-[var(--bg)] animate-fade-in"
+    >
+      {/* Fixed Native-Style Top Header (Pinned at top: 0, never jumps when keyboard opens) */}
+      <header className="shrink-0 border-b border-[var(--border)] bg-[var(--surface)] safe-top">
+        <div className="mx-auto flex max-w-md items-center justify-between px-4 pb-3 pt-1">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-full px-2 py-1 text-sm font-medium text-[var(--ink-secondary)] active:opacity-60"
+          >
+            取消
+          </button>
           <h2 className="text-base font-semibold text-[var(--ink)]">
             {isEditing ? '编辑物品' : '添加物品'}
           </h2>
           <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--surface-subtle)] text-[var(--ink-secondary)]"
+            type="submit"
+            disabled={!canSubmit}
+            className="rounded-full bg-[var(--accent)] px-4 py-1.5 text-xs font-semibold text-[var(--accent-fg)] transition active:scale-95 disabled:opacity-40"
           >
-            <X className="h-4 w-4" />
+            {isEditing ? '保存' : '添加'}
           </button>
         </div>
+      </header>
 
-        {/* Quick Templates when creating */}
-        {!isEditing && (
-          <div className="mt-3">
-            <p className="mb-2 text-[11px] text-[var(--ink-muted)]">快捷填充（可任意修改）</p>
-            <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-              {QUICK_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.label}
-                  type="button"
-                  onClick={() => applyTemplate(tpl.preset)}
-                  className="shrink-0 rounded-full border border-[var(--border-strong)] px-3 py-1 text-xs text-[var(--ink-secondary)] transition active:scale-95"
-                >
-                  {tpl.label}
-                </button>
-              ))}
+      {/* Full-Height Scrollable Form Body (No shrinking box, no flying footer, smooth bottom buffer) */}
+      <div
+        style={{ paddingBottom: Math.max(140, keyboardHeight + 56) }}
+        className="flex-1 overflow-y-auto px-4 pt-4"
+      >
+        <div className="mx-auto max-w-md space-y-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
+          {/* Quick Templates when creating */}
+          {!isEditing && (
+            <div>
+              <p className="mb-2 text-[11px] text-[var(--ink-muted)]">快捷填充（可任意修改）</p>
+              <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                {QUICK_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.label}
+                    type="button"
+                    onClick={() => applyTemplate(tpl.preset)}
+                    className="shrink-0 rounded-full border border-[var(--border-strong)] px-3 py-1 text-xs text-[var(--ink-secondary)] transition active:scale-95"
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {/* Mode selector */}
           <div className="grid grid-cols-3 gap-2">
             {MODE_OPTIONS.map((opt) => {
@@ -621,7 +635,7 @@ export const ItemFormSheet: React.FC<ItemFormSheetProps> = ({
             </div>
           </div>
 
-          {/* Submit & Delete */}
+          {/* Inline Bottom Actions (Non-fixed, stays in scroll flow so it never flies up on keyboard open) */}
           <div className="flex items-center gap-2.5 pt-1">
             {isEditing && initialItem && onDelete && (
               <button
@@ -640,13 +654,14 @@ export const ItemFormSheet: React.FC<ItemFormSheetProps> = ({
             )}
             <button
               type="submit"
-              className="h-11 flex-1 rounded-2xl bg-[var(--accent)] text-sm font-medium text-[var(--accent-fg)] transition active:scale-[0.98]"
+              disabled={!canSubmit}
+              className="h-11 flex-1 rounded-2xl bg-[var(--accent)] text-sm font-medium text-[var(--accent-fg)] transition active:scale-[0.98] disabled:opacity-40"
             >
               {isEditing ? '保存修改' : '添加到日耗'}
             </button>
           </div>
-        </form>
+        </div>
       </div>
-    </div>
+    </form>
   );
 };

@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { CostItem } from '../types';
 import { calculateRestockedUnitPrice, formatCurrency } from '../utils/calculations';
 import { getTodayStr } from '../utils/date';
+import { useLockBodyScroll, useViewportMetrics } from '../utils/useVisualViewport';
 
 interface RestockSheetProps {
   item: CostItem;
@@ -16,6 +17,9 @@ interface RestockSheetProps {
 }
 
 export const RestockSheet: React.FC<RestockSheetProps> = ({ item, onClose, onConfirm }) => {
+  useLockBodyScroll();
+  const { initialHeight } = useViewportMetrics();
+  const topOffset = Math.round(Math.min(148, Math.max(88, initialHeight * 0.14)));
   const isCycle = item.mode === 'cycle';
   const [addedQty, setAddedQty] = useState(String(item.totalQuantity || 30));
   const [price, setPrice] = useState(
@@ -61,14 +65,15 @@ export const RestockSheet: React.FC<RestockSheetProps> = ({ item, onClose, onCon
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-[2px] animate-fade-in"
+      style={{ paddingTop: topOffset }}
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 px-3 backdrop-blur-[2px] animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-t-3xl bg-[var(--surface)] px-5 pb-6 pt-4 shadow-2xl animate-sheet-up safe-bottom"
+        style={{ maxHeight: Math.round(Math.max(280, initialHeight - topOffset - 24)) }}
+        className="w-full max-w-md overflow-y-auto rounded-3xl bg-[var(--surface)] px-5 pb-5 pt-4 shadow-2xl animate-card-in no-scrollbar"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-strong)]" />
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-base font-semibold text-[var(--ink)]">

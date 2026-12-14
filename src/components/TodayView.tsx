@@ -8,14 +8,19 @@ import {
   Plus,
   ShoppingBag,
   Sparkles,
+  Zap,
 } from 'lucide-react';
-import { ConsumptionLog, CostItem } from '../types';
+import { ConsumptionLog, CostItem, DietEntry, DietHabit, MealSlot } from '../types';
+import { MEAL_META, REGULAR_MEAL_SLOTS } from '../data/dietPresets';
 import {
+  findRecentPreviousDietDay,
+  formatCompactCurrency,
   formatCurrency,
   getDateTotalCost,
   getEstimatedDailyBaseline,
   getItemMetrics,
   getMonthTotalCost,
+  getRecentDailyDietAvg,
 } from '../utils/calculations';
 import { formatFriendlyHeaderDate } from '../utils/date';
 import { ItemIconBadge } from '../utils/icons';
@@ -24,11 +29,16 @@ interface TodayViewProps {
   todayStr: string;
   items: CostItem[];
   logs: ConsumptionLog[];
+  dietLogs: DietEntry[];
+  dietHabits: DietHabit[];
   dueReminders: CostItem[];
   onToggleDaily: (itemId: string) => void;
   onCheckAllDaily: () => void;
   onToggleOnDemand: (itemId: string) => void;
   onToggleWorkoutPack: () => void;
+  onOpenDietSheet: (meal: MealSlot) => void;
+  onCopyPreviousDiet: () => void;
+  onInstantBuyHabit: (habit: DietHabit) => void;
   onOpenRestock: (item: CostItem) => void;
   onOpenEdit: (item: CostItem) => void;
   onOpenAdd: () => void;
@@ -38,11 +48,16 @@ export const TodayView: React.FC<TodayViewProps> = ({
   todayStr,
   items,
   logs,
+  dietLogs,
+  dietHabits,
   dueReminders,
   onToggleDaily,
   onCheckAllDaily,
   onToggleOnDemand,
   onToggleWorkoutPack,
+  onOpenDietSheet,
+  onCopyPreviousDiet,
+  onInstantBuyHabit,
   onOpenRestock,
   onOpenEdit,
   onOpenAdd,
@@ -68,16 +83,37 @@ export const TodayView: React.FC<TodayViewProps> = ({
   }, [logs, todayStr]);
 
   const todaySummary = useMemo(
-    () => getDateTotalCost(items, logs, todayStr),
-    [items, logs, todayStr]
+    () => getDateTotalCost(items, logs, todayStr, dietLogs),
+    [items, logs, todayStr, dietLogs]
   );
   const dailyBaseline = useMemo(
     () => getEstimatedDailyBaseline(items, todayStr),
     [items, todayStr]
   );
+  const recentDietAvg = useMemo(
+    () => getRecentDailyDietAvg(dietLogs, todayStr),
+    [dietLogs, todayStr]
+  );
   const monthTotal = useMemo(
-    () => getMonthTotalCost(items, logs, todayStr),
-    [items, logs, todayStr]
+    () => getMonthTotalCost(items, logs, todayStr, dietLogs),
+    [items, logs, todayStr, dietLogs]
+  );
+
+  const todayDietEntries = useMemo(
+    () => dietLogs.filter((e) => e.date === todayStr),
+    [dietLogs, todayStr]
+  );
+  const todayDietLump = useMemo(
+    () => todayDietEntries.find((e) => e.meal === 'day') || null,
+    [todayDietEntries]
+  );
+  const recentPreviousDiet = useMemo(
+    () => (todayDietEntries.length === 0 ? findRecentPreviousDietDay(dietLogs, todayStr, 3) : null),
+    [todayDietEntries.length, dietLogs, todayStr]
+  );
+  const instantBuyHabits = useMemo(
+    () => dietHabits.filter((h) => h.meal === 'snack').slice(0, 5),
+    [dietHabits]
   );
 
   const lowStockItems = useMemo(() => {
@@ -139,7 +175,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <div>
             <p className="text-[11px] text-[var(--ink-muted)]">日均预估</p>
             <p className="mt-0.5 text-sm font-medium tabular-nums text-[var(--ink)]">
-              ¥{formatCurrency(dailyBaseline)}
+              ¥{formatCurrency(dailyBaseline + recentDietAvg)}
             </p>
           </div>
           <div>
@@ -151,11 +187,168 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <div>
             <p className="text-[11px] text-[var(--ink-muted)]">今日构成</p>
             <p className="mt-0.5 truncate text-xs font-medium tabular-nums text-[var(--ink-secondary)]">
-              {todaySummary.ondemandCost > 0
-                ? `常 ¥${Math.round((todaySummary.dailyCost + todaySummary.cycleCost) * 10) / 10} · 训 ¥${Math.round(todaySummary.ondemandCost * 10) / 10}`
+              {todaySummary.dietCost > 0
+                ? `补 ¥${formatCompactCurrency(todaySummary.dailyCost + todaySummary.cycleCost + todaySummary.ondemandCost)} · 餐 ¥${formatCompactCurrency(todaySummary.dietCost)}`
+                : todaySummary.ondemandCost > 0
+                ? `常 ¥${formatCompactCurrency(todaySummary.dailyCost + todaySummary.cycleCost)} · 训 ¥${formatCompactCurrency(todaySummary.ondemandCost)}`
                 : `常 ¥${formatCurrency(todaySummary.dailyCost + todaySummary.cycleCost)}`}
             </p>
           </div>
+        </div>
+      </section>
+
+      {/* Today's Daily Diet Card (Compact 1-row 4-column strip + Instant Buy-as-you-go bar) */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-2">
+            <h2 className="text-xs font-medium tracking-wide text-[var(--ink-secondary)]">
+              今日饮食
+            </h2>
+            <span className="text-xs font-semibold tabular-nums text-[var(--ink)]">
+              {todaySummary.dietCost > 0 ? `¥${formatCompactCurrency(todaySummary.dietCost)}` : '未记录'}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {recentPreviousDiet && (
+              <button
+                type="button"
+                onClick={onCopyPreviousDiet}
+                title={recentPreviousDiet.preview}
+                className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-fg)] transition active:scale-95"
+              >
+                <Zap className="h-3 w-3" />
+                {recentPreviousDiet.isYesterday ? '同昨日' : '同上次'} ¥
+                {formatCompactCurrency(recentPreviousDiet.totalCost)}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onOpenDietSheet(todayDietLump ? 'lunch' : 'day')}
+              className="rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] transition active:scale-95"
+            >
+              {todayDietLump ? '改分餐' : '一口价'}
+            </button>
+          </div>
+        </div>
+
+        <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-2.5">
+          {todayDietLump ? (
+            <button
+              type="button"
+              onClick={() => onOpenDietSheet('day')}
+              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-left transition active:scale-[0.99]"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[var(--ink)]">今日总餐费（一口价）</p>
+                <p className="mt-0.5 truncate text-xs text-[var(--ink-secondary)]">
+                  {todayDietLump.tag}
+                  {todayDietLump.note ? ` · ${todayDietLump.note}` : ''}
+                </p>
+              </div>
+              <span className="shrink-0 text-base font-semibold tabular-nums text-[var(--ink)]">
+                ¥{formatCompactCurrency(todayDietLump.cost)}
+              </span>
+            </button>
+          ) : (
+            <div className="grid grid-cols-4 gap-1.5">
+              {REGULAR_MEAL_SLOTS.map((slot) => {
+                const entries = todayDietEntries.filter((e) => e.meal === slot);
+                const sum = entries.reduce((acc, e) => acc + e.cost, 0);
+                const topHabit = dietHabits.find((h) => h.meal === slot);
+                const filled = entries.length > 0;
+                const desc = filled
+                  ? entries.map((e) => e.note || e.tag).join('+')
+                  : topHabit
+                  ? topHabit.note || topHabit.tag
+                  : slot === 'snack'
+                  ? '咖啡/加餐'
+                  : '快记';
+
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    onClick={() => onOpenDietSheet(slot)}
+                    className={`flex min-h-[60px] min-w-0 flex-col justify-between rounded-2xl border p-2 text-left transition active:scale-95 ${
+                      filled
+                        ? 'border-[var(--border-strong)] bg-[var(--surface)] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
+                        : 'border-[var(--border)] bg-[var(--surface-subtle)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={`text-[11px] font-semibold ${
+                          filled ? 'text-[var(--ink)]' : 'text-[var(--ink-secondary)]'
+                        }`}
+                      >
+                        {MEAL_META[slot].short}
+                      </span>
+                      {filled ? (
+                        <span className="text-xs font-semibold tabular-nums text-[var(--ink)]">
+                          ¥{formatCompactCurrency(sum)}
+                        </span>
+                      ) : (
+                        <span className="flex h-4 w-4 items-center justify-center rounded-full border border-dashed border-[var(--border-strong)] text-[11px] leading-none text-[var(--ink-muted)]">
+                          +
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      className={`mt-1.5 truncate text-[10.5px] ${
+                        filled ? 'text-[var(--ink-secondary)]' : 'text-[var(--ink-muted)]'
+                      }`}
+                    >
+                      {desc}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Instant Buy-as-you-go Strip (Daily Coffee / Drinks: 1-tap add without opening sheet) */}
+          {!todayDietLump && instantBuyHabits.length > 0 ? (
+            <div className="mt-2 flex items-center gap-1.5 overflow-x-auto border-t border-[var(--border)] pt-2 no-scrollbar">
+              <span className="shrink-0 text-[10.5px] font-medium text-[var(--ink-muted)]">
+                现买直加
+              </span>
+              {instantBuyHabits.map((habit) => {
+                const label = habit.note || habit.tag;
+                const boughtCount = todayDietEntries.filter(
+                  (e) => e.meal === 'snack' && (e.note || e.tag) === label
+                ).length;
+                return (
+                  <button
+                    key={habit.id}
+                    type="button"
+                    onClick={() => onInstantBuyHabit(habit)}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] transition active:scale-95 ${
+                      boughtCount > 0
+                        ? 'border-transparent bg-[var(--ok-bg)] font-semibold text-[var(--ok-ink)]'
+                        : 'border-[var(--border-strong)] bg-[var(--surface-subtle)] font-medium text-[var(--ink)]'
+                    }`}
+                  >
+                    <span>
+                      + {label}
+                      {boughtCount > 0 ? ` ×${boughtCount}` : ''}
+                    </span>
+                    <span className="tabular-nums opacity-75">
+                      ¥{formatCompactCurrency(habit.cost)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            !todayDietLump &&
+            todayDietEntries.length === 0 && (
+              <p className="mt-2 px-1 text-[10.5px] text-[var(--ink-muted)]">
+                {recentPreviousDiet
+                  ? `${recentPreviousDiet.isYesterday ? '昨日' : '上次'}：${recentPreviousDiet.preview}`
+                  : '无需建菜单 · 点任意一餐快记；咖啡等现买项放「饮/加」'}
+              </p>
+            )
+          )}
         </div>
       </section>
 

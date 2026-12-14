@@ -1,7 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AppSettings, ConsumptionLog, CostItem, PersistedState } from '../types';
+import {
+  AppSettings,
+  ConsumptionLog,
+  CostItem,
+  DietEntry,
+  DietHabit,
+  MealSlot,
+  PersistedState,
+  RegularMealSlot,
+} from '../types';
 import { createStarterItems } from '../data/presets';
-import { calculateRestockedUnitPrice, getItemMetrics } from '../utils/calculations';
+import { createStarterDietSeed } from '../data/dietPresets';
+import {
+  calculateRestockedUnitPrice,
+  findRecentPreviousDietDay,
+  getItemMetrics,
+} from '../utils/calculations';
 import { getTodayStr } from '../utils/date';
 
 const STORAGE_KEY = 'daily_cost_app_v1';
@@ -18,9 +32,11 @@ function loadInitialState(): PersistedState {
       const parsed = JSON.parse(raw) as Partial<PersistedState>;
       if (Array.isArray(parsed.items) && Array.isArray(parsed.logs)) {
         return {
-          version: 1,
+          version: 2,
           items: parsed.items,
           logs: parsed.logs,
+          dietLogs: Array.isArray(parsed.dietLogs) ? parsed.dietLogs : [],
+          dietHabits: Array.isArray(parsed.dietHabits) ? parsed.dietHabits : [],
           settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
         };
       }
@@ -30,11 +46,55 @@ function loadInitialState(): PersistedState {
   }
 
   return {
-    version: 1,
+    version: 2,
     items: [],
     logs: [],
+    dietLogs: [],
+    dietHabits: [],
     settings: DEFAULT_SETTINGS,
   };
+}
+
+function upsertDietHabit(
+  habits: DietHabit[],
+  meal: RegularMealSlot,
+  tag: string,
+  note: string,
+  cost: number,
+  now: number
+): DietHabit[] {
+  const cleanNote = note.trim();
+  const idx = habits.findIndex(
+    (h) =>
+      h.meal === meal &&
+      h.tag === tag &&
+      h.note === cleanNote &&
+      Math.abs(h.cost - cost) < 0.01
+  );
+
+  let next: DietHabit[];
+  if (idx >= 0) {
+    next = habits.map((h, i) =>
+      i === idx ? { ...h, count: h.count + 1, lastUsedAt: now } : h
+    );
+  } else {
+    next = [
+      {
+        id: generateId('habit'),
+        meal,
+        tag,
+        note: cleanNote,
+        cost,
+        count: 1,
+        lastUsedAt: now,
+      },
+      ...habits,
+    ];
+  }
+
+  return next
+    .sort((a, b) => b.count - a.count || b.lastUsedAt - a.lastUsedAt)
+    .slice(0, 40);
 }
 
 function generateId(prefix: string): string {
@@ -342,6 +402,110 @@ export function useDailyCostStore() {
     []
   );
 
+  const addDietEntry = useCallback(
+    (payload: {
+      date?: string;
+      meal: MealSlot;
+      tag: string;
+      note: string;
+      cost: number;
+    }): DietEntry => {
+      const now = Date.now();
+      const dateStr = payload.date || getTodayStr();
+      const safeCost = Math.max(0, Math.round(payload.cost * 100) / 100);
+      const cleanNote = payload.note.trim();
+      const newEntry: DietEntry = {
+        id: generateId('diet'),
+        date: dateStr,
+        meal: payload.meal,
+        tag: payload.tag,
+        note: cleanNote,
+        cost: safeCost,
+        timestamp: now,
+      };
+
+      setState((prev) => {
+        if (payload.meal === 'day') {
+          const others = prev.dietLogs.filter((e) => e.date !== dateStr);
+          return {
+            ...prev,
+            dietLogs: [...others, newEntry],
+          };
+        }
+
+        const filtered = prev.dietLogs.filter(
+          (e) => !(e.date === dateStr && e.meal === 'day')
+        );
+        const nextHabits = upsertDietHabit(
+          prev.dietHabits,
+          payload.meal,
+          payload.tag,
+          cleanNote,
+          safeCost,
+          now
+        );
+
+        return {
+          ...prev,
+          dietLogs: [...filtered, newEntry],
+          dietHabits: nextHabits,
+        };
+      });
+
+      return newEntry;
+    },
+    []
+  );
+
+  const deleteDietEntries = useCallback((entryIds: string[]) => {
+    if (entryIds.length === 0) return;
+    const idSet = new Set(entryIds);
+    setState((prev) => ({
+      ...prev,
+      dietLogs: prev.dietLogs.filter((e) => !idSet.has(e.id)),
+    }));
+  }, []);
+
+  const copyPreviousDayDiet = useCallback(
+    (
+      targetDateStr: string = getTodayStr()
+    ): { addedIds: string[]; totalCost: number; count: number; isYesterday: boolean } | null => {
+      const recent = findRecentPreviousDietDay(state.dietLogs, targetDateStr, 3);
+      if (!recent || recent.entries.length === 0) return null;
+
+      const now = Date.now();
+      const copied: DietEntry[] = recent.entries.map((entry, idx) => ({
+        ...entry,
+        id: generateId(`dietc${idx}`),
+        date: targetDateStr,
+        timestamp: now + idx,
+      }));
+
+      setState((prev) => ({
+        ...prev,
+        dietLogs: [
+          ...prev.dietLogs.filter((e) => e.date !== targetDateStr),
+          ...copied,
+        ],
+      }));
+
+      return {
+        addedIds: copied.map((c) => c.id),
+        totalCost: recent.totalCost,
+        count: copied.length,
+        isYesterday: recent.isYesterday,
+      };
+    },
+    [state.dietLogs]
+  );
+
+  const removeDietHabit = useCallback((habitId: string) => {
+    setState((prev) => ({
+      ...prev,
+      dietHabits: prev.dietHabits.filter((h) => h.id !== habitId),
+    }));
+  }, []);
+
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setState((prev) => ({
       ...prev,
@@ -360,9 +524,11 @@ export function useDailyCostStore() {
         return { ok: false, error: '文件格式不正确，缺少 items 或 logs 字段' };
       }
       setState({
-        version: 1,
+        version: 2,
         items: parsed.items,
         logs: parsed.logs,
+        dietLogs: Array.isArray(parsed.dietLogs) ? parsed.dietLogs : [],
+        dietHabits: Array.isArray(parsed.dietHabits) ? parsed.dietHabits : [],
         settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
       });
       return { ok: true };
@@ -372,19 +538,25 @@ export function useDailyCostStore() {
   }, []);
 
   const resetToDemo = useCallback(() => {
+    const today = getTodayStr();
+    const dietSeed = createStarterDietSeed(today);
     setState({
-      version: 1,
-      items: createStarterItems(getTodayStr()),
+      version: 2,
+      items: createStarterItems(today),
       logs: [],
+      dietLogs: dietSeed.dietLogs,
+      dietHabits: dietSeed.dietHabits,
       settings: state.settings,
     });
   }, [state.settings]);
 
   const clearAllData = useCallback(() => {
     setState({
-      version: 1,
+      version: 2,
       items: [],
       logs: [],
+      dietLogs: [],
+      dietHabits: [],
       settings: state.settings,
     });
   }, [state.settings]);
@@ -392,6 +564,8 @@ export function useDailyCostStore() {
   return {
     items: state.items,
     logs: state.logs,
+    dietLogs: state.dietLogs,
+    dietHabits: state.dietHabits,
     settings: state.settings,
     addItem,
     updateItem,
@@ -401,6 +575,10 @@ export function useDailyCostStore() {
     toggleOnDemandCheckIn,
     toggleWorkoutPack,
     restockItem,
+    addDietEntry,
+    deleteDietEntries,
+    copyPreviousDayDiet,
+    removeDietHabit,
     updateSettings,
     exportData,
     importData,

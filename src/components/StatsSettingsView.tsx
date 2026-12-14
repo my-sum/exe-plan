@@ -14,14 +14,18 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { AppSettings, ConsumptionLog, CostItem } from '../types';
+import { AppSettings, ConsumptionLog, CostItem, DietEntry, DietHabit } from '../types';
+import { MEAL_META } from '../data/dietPresets';
 import {
+  formatCompactCurrency,
   formatCurrency,
   formatFrequencyLabel,
   getDateTotalCost,
   getEstimatedDailyBaseline,
   getItemMetrics,
+  getMonthDietSummary,
   getMonthTotalCost,
+  getRecentDailyDietAvg,
 } from '../utils/calculations';
 import { formatShortDate, getLastNDates } from '../utils/date';
 import { ItemIconBadge } from '../utils/icons';
@@ -37,13 +41,17 @@ interface StatsSettingsViewProps {
   todayStr: string;
   items: CostItem[];
   logs: ConsumptionLog[];
+  dietLogs: DietEntry[];
+  dietHabits: DietHabit[];
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onRemoveDietHabit: (habitId: string) => void;
   onExportData: () => string;
   onImportData: (jsonText: string) => { ok: boolean; error?: string };
   onResetDemo: () => void;
   onClearAll: () => void;
   onOpenEdit: (item: CostItem) => void;
+  onOpenDayEdit: (dateStr: string) => void;
   onToast: (msg: string) => void;
 }
 
@@ -51,19 +59,43 @@ export const StatsSettingsView: React.FC<StatsSettingsViewProps> = ({
   todayStr,
   items,
   logs,
+  dietLogs,
+  dietHabits,
   settings,
   onUpdateSettings,
+  onRemoveDietHabit,
   onExportData,
   onImportData,
   onResetDemo,
   onClearAll,
   onOpenEdit,
+  onOpenDayEdit,
   onToast,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const lastBarTapRef = useRef<{ date: string; time: number } | null>(null);
+  const hintTimerRef = useRef<number | null>(null);
   const [permState, setPermState] = useState(getNotificationPermission());
   const [showMonthlyDetail, setShowMonthlyDetail] = useState(false);
+  const [tappedDayHint, setTappedDayHint] = useState<string | null>(null);
   const isNative = Capacitor.isNativePlatform();
+
+  const handleBarTap = (dateStr: string, displayLabel: string) => {
+    const now = Date.now();
+    const prev = lastBarTapRef.current;
+    if (prev && prev.date === dateStr && now - prev.time <= 420) {
+      lastBarTapRef.current = null;
+      setTappedDayHint(null);
+      if (hintTimerRef.current) window.clearTimeout(hintTimerRef.current);
+      onOpenDayEdit(dateStr);
+      return;
+    }
+
+    lastBarTapRef.current = { date: dateStr, time: now };
+    setTappedDayHint(displayLabel);
+    if (hintTimerRef.current) window.clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = window.setTimeout(() => setTappedDayHint(null), 1800);
+  };
 
   useEffect(() => {
     let active = true;
@@ -80,23 +112,40 @@ export const StatsSettingsView: React.FC<StatsSettingsViewProps> = ({
     return dates.map((d) => ({
       date: d,
       label: formatShortDate(d),
-      ...getDateTotalCost(items, logs, d),
+      ...getDateTotalCost(items, logs, d, dietLogs),
     }));
-  }, [items, logs, todayStr]);
+  }, [items, logs, dietLogs, todayStr]);
+
+  const hasDietInLast7Days = useMemo(
+    () => last7Days.some((d) => d.dietCost > 0),
+    [last7Days]
+  );
 
   const maxDayTotal = useMemo(
     () => Math.max(10, ...last7Days.map((d) => d.total)),
     [last7Days]
   );
 
-  const dailyBaseline = useMemo(
+  const itemDailyBaseline = useMemo(
     () => getEstimatedDailyBaseline(items, todayStr),
     [items, todayStr]
   );
-  const monthTotal = useMemo(
-    () => getMonthTotalCost(items, logs, todayStr),
-    [items, logs, todayStr]
+  const recentDietAvg = useMemo(
+    () => getRecentDailyDietAvg(dietLogs, todayStr),
+    [dietLogs, todayStr]
   );
+  const dailyBaseline = itemDailyBaseline + recentDietAvg;
+  const monthTotal = useMemo(
+    () => getMonthTotalCost(items, logs, todayStr, dietLogs),
+    [items, logs, dietLogs, todayStr]
+  );
+  const dietSummary = useMemo(
+    () => getMonthDietSummary(dietLogs, todayStr),
+    [dietLogs, todayStr]
+  );
+  const monthNonDietTotal = Math.max(0, monthTotal - dietSummary.monthDietTotal);
+  const monthDietPct =
+    monthTotal > 0 ? Math.round((dietSummary.monthDietTotal / monthTotal) * 100) : 0;
 
   const itemMonthlyBreakdown = useMemo(() => {
     return items
@@ -118,16 +167,19 @@ export const StatsSettingsView: React.FC<StatsSettingsViewProps> = ({
       else if (item.mode === 'ondemand') ondemand += m.dailyEstimatedCost;
       else cycle += m.dailyEstimatedCost;
     }
-    const total = Math.max(0.01, daily + ondemand + cycle);
+    const diet = recentDietAvg;
+    const total = Math.max(0.01, daily + ondemand + cycle + diet);
     return {
       daily,
       ondemand,
       cycle,
+      diet,
       dailyPct: Math.round((daily / total) * 100),
       ondemandPct: Math.round((ondemand / total) * 100),
       cyclePct: Math.round((cycle / total) * 100),
+      dietPct: Math.round((diet / total) * 100),
     };
-  }, [items, todayStr]);
+  }, [items, todayStr, recentDietAvg]);
 
   const dailyReminderItems = useMemo(
     () =>
@@ -241,7 +293,11 @@ export const StatsSettingsView: React.FC<StatsSettingsViewProps> = ({
             <p className="mt-1.5 text-2xl font-semibold tabular-nums text-[var(--ink)]">
               ¥{formatCurrency(monthTotal)}
             </p>
-            <p className="mt-1 text-[11px] text-[var(--ink-secondary)]">按实际打卡与周期累计</p>
+            <p className="mt-1 text-[11px] text-[var(--ink-secondary)]">
+              {dietSummary.monthDietTotal > 0
+                ? `含日常饮食 ¥${formatCompactCurrency(dietSummary.monthDietTotal)}`
+                : '按实际打卡与周期累计'}
+            </p>
           </div>
         </div>
 
@@ -284,42 +340,87 @@ export const StatsSettingsView: React.FC<StatsSettingsViewProps> = ({
 
       {/* 7-Day Minimalist Chart */}
       <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-[var(--ink)]">近 7 天花费</h2>
-          <span className="text-[11px] text-[var(--ink-muted)]">单位：元</span>
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-medium text-[var(--ink)]">近 7 天花费</h2>
+            <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+              {tappedDayHint ? `再点一次修改 ${tappedDayHint} 的记录` : '双击某一天可补记或修改'}
+            </p>
+          </div>
+          <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">
+            {hasDietInLast7Days ? '深色: 饮食 · 浅色: 补给' : '单位：元'}
+          </span>
         </div>
 
-        <div className="mt-5 grid grid-cols-7 items-end gap-2" style={{ height: 128 }}>
+        <div className="mt-4 grid grid-cols-7 items-end gap-1.5" style={{ height: 136 }}>
           {last7Days.map((day) => {
-            const pct = Math.max(4, Math.round((day.total / maxDayTotal) * 100));
+            const totalPct = Math.max(4, Math.round((day.total / maxDayTotal) * 100));
+            const dietRatio = day.total > 0 ? day.dietCost / day.total : 0;
+            const dietHeightPct = Math.round(dietRatio * 100);
             const isToday = day.date === todayStr;
+            const displayLabel = isToday ? '今天' : day.label;
+            const isHighlighted = tappedDayHint === displayLabel;
             return (
-              <div key={day.date} className="flex h-full flex-col items-center justify-end gap-1.5">
+              <button
+                key={day.date}
+                type="button"
+                onClick={() => handleBarTap(day.date, displayLabel)}
+                className={`flex h-full cursor-pointer select-none flex-col items-center justify-end gap-1.5 rounded-xl py-1 transition active:scale-95 ${
+                  isHighlighted ? 'bg-[var(--surface-subtle)]' : ''
+                }`}
+              >
                 <span className="text-[10px] tabular-nums text-[var(--ink-muted)]">
                   {day.total > 0 ? Math.round(day.total) : '0'}
                 </span>
-                <div className="flex w-full flex-1 items-end justify-center">
+                <div className="flex w-full flex-1 items-end justify-center px-0.5">
                   <div
-                    className={`w-full max-w-[24px] rounded-t-lg transition-all duration-300 ${
-                      isToday ? 'bg-[var(--ink)]' : 'bg-[var(--ink)]/20'
-                    }`}
-                    style={{ height: `${pct}%` }}
-                  />
+                    className="flex w-full max-w-[24px] flex-col-reverse overflow-hidden rounded-t-lg bg-[var(--surface-subtle)] transition-all duration-300"
+                    style={{ height: `${totalPct}%` }}
+                  >
+                    {hasDietInLast7Days ? (
+                      <>
+                        <div
+                          className="w-full bg-[var(--ink)]/22"
+                          style={{ height: `${100 - dietHeightPct}%` }}
+                        />
+                        <div
+                          className={`w-full ${isToday ? 'bg-[var(--ink)]' : 'bg-[var(--ink)]/75'}`}
+                          style={{ height: `${dietHeightPct}%` }}
+                        />
+                      </>
+                    ) : (
+                      <div
+                        className={`h-full w-full ${
+                          isToday ? 'bg-[var(--ink)]' : 'bg-[var(--ink)]/20'
+                        }`}
+                      />
+                    )}
+                  </div>
                 </div>
                 <span
                   className={`text-[10px] tabular-nums ${
-                    isToday ? 'font-semibold text-[var(--ink)]' : 'text-[var(--ink-muted)]'
+                    isToday || isHighlighted
+                      ? 'font-semibold text-[var(--ink)]'
+                      : 'text-[var(--ink-muted)]'
                   }`}
                 >
-                  {isToday ? '今天' : day.label}
+                  {displayLabel}
                 </span>
-              </div>
+              </button>
             );
           })}
         </div>
 
         {/* Daily Baseline Composition */}
         <div className="mt-5 space-y-2 border-t border-[var(--border)] pt-4">
+          {breakdown.diet > 0 && (
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-[var(--ink-secondary)]">日常饮食（近 14 天日均）</span>
+              <span className="tabular-nums font-medium text-[var(--ink)]">
+                ¥{formatCurrency(breakdown.diet)}/天 ({breakdown.dietPct}%)
+              </span>
+            </div>
+          )}
           <div className="flex items-center justify-between text-xs">
             <span className="text-[var(--ink-secondary)]">每日固定补剂</span>
             <span className="tabular-nums font-medium text-[var(--ink)]">
@@ -339,6 +440,122 @@ export const StatsSettingsView: React.FC<StatsSettingsViewProps> = ({
             </span>
           </div>
         </div>
+      </section>
+
+      {/* Diet Spending & Qualitative Insights */}
+      <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-medium text-[var(--ink)]">日常饮食复盘</h2>
+            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+              看清吃饭开销与定性吃法，不碰热量焦虑
+            </p>
+          </div>
+          {dietSummary.activeDietDays > 0 && (
+            <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-1 text-[11px] font-medium tabular-nums text-[var(--ink-secondary)]">
+              本月已记 {dietSummary.activeDietDays} 天
+            </span>
+          )}
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-[var(--surface-subtle)] p-3.5">
+          <div>
+            <p className="text-[11px] text-[var(--ink-muted)]">本月餐饮累计</p>
+            <p className="mt-0.5 text-lg font-semibold tabular-nums text-[var(--ink)]">
+              ¥{formatCurrency(dietSummary.monthDietTotal)}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] text-[var(--ink-muted)]">餐饮日均（有记录日）</p>
+            <p className="mt-0.5 text-lg font-semibold tabular-nums text-[var(--ink)]">
+              ¥{formatCurrency(dietSummary.dailyDietAvg)}
+            </p>
+          </div>
+        </div>
+
+        {monthTotal > 0 && dietSummary.monthDietTotal > 0 && (
+          <div className="mt-3">
+            <div className="flex h-2 overflow-hidden rounded-full bg-[var(--surface-subtle)]">
+              <div
+                className="h-full bg-[var(--accent)]"
+                style={{ width: `${monthDietPct}%` }}
+              />
+              <div
+                className="h-full bg-[var(--border-strong)]"
+                style={{ width: `${100 - monthDietPct}%` }}
+              />
+            </div>
+            <div className="mt-1.5 flex items-center justify-between text-[11px] tabular-nums text-[var(--ink-muted)]">
+              <span>日常饮食 ¥{formatCompactCurrency(dietSummary.monthDietTotal)} ({monthDietPct}%)</span>
+              <span>补给/周期 ¥{formatCompactCurrency(monthNonDietTotal)}</span>
+            </div>
+          </div>
+        )}
+
+        {/* Qualitative Tag Distribution */}
+        <div className="mt-4 border-t border-[var(--border)] pt-3.5">
+          <p className="text-xs font-medium text-[var(--ink-secondary)]">本月怎么吃的（定性分布）</p>
+          {dietSummary.tagCounts.length === 0 ? (
+            <p className="mt-2 text-xs text-[var(--ink-muted)]">
+              本月还没有饮食记录，去「今日」随便记一餐就会自动生成分布。
+            </p>
+          ) : (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {dietSummary.tagCounts.map(({ tag, count, totalCost }) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 py-1 text-xs text-[var(--ink)]"
+                >
+                  <span>{tag}</span>
+                  <span className="tabular-nums text-[11px] text-[var(--ink-muted)]">
+                    {count}次 · ¥{formatCompactCurrency(totalCost)}
+                  </span>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Learned Frequent / Instant-Buy Habits */}
+        {dietHabits.length > 0 && (
+          <div className="mt-4 border-t border-[var(--border)] pt-3.5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-[var(--ink-secondary)]">
+                已记住的常吃 / 现买项
+              </p>
+              <span className="text-[11px] text-[var(--ink-muted)]">可随时移除</span>
+            </div>
+            <div className="mt-2 space-y-1.5">
+              {dietHabits.slice(0, 8).map((habit) => (
+                <div
+                  key={habit.id}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[var(--surface-subtle)] px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0 truncate text-[var(--ink)]">
+                    <span className="font-semibold">{MEAL_META[habit.meal].short}</span>
+                    <span className="mx-1 text-[var(--ink-muted)]">·</span>
+                    <span>{habit.note || habit.tag}</span>
+                    <span className="ml-1.5 text-[11px] text-[var(--ink-muted)]">
+                      ({habit.tag})
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <span className="tabular-nums text-[var(--ink-secondary)]">
+                      ¥{formatCompactCurrency(habit.cost)} · {habit.count}次
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveDietHabit(habit.id)}
+                      className="text-[11px] font-medium text-[var(--danger-ink)] active:opacity-60"
+                    >
+                      移除
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Daily Reminders Section */}

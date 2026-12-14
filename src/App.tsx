@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { BarChart3, CalendarCheck2, Package } from 'lucide-react';
-import { CostItem } from './types';
+import { CostItem, DietHabit, MealSlot } from './types';
+import { MEAL_META } from './data/dietPresets';
 import { useDailyCostStore } from './store/useDailyCostStore';
-import { getCurrentTimeHHMM, getTodayStr } from './utils/date';
-import { formatCurrency, getItemMetrics } from './utils/calculations';
+import { getCurrentTimeHHMM, formatShortDate, getTodayStr } from './utils/date';
+import { formatCompactCurrency, formatCurrency, getItemMetrics } from './utils/calculations';
 import {
   dispatchPendingBrowserNotifications,
   getDueDailyReminders,
@@ -16,6 +17,8 @@ import { InventoryView } from './components/InventoryView';
 import { StatsSettingsView } from './components/StatsSettingsView';
 import { ItemFormSheet } from './components/ItemFormSheet';
 import { RestockSheet } from './components/RestockSheet';
+import { DietQuickSheet } from './components/DietQuickSheet';
+import { DayEditSheet } from './components/DayEditSheet';
 
 type TabKey = 'today' | 'inventory' | 'stats';
 
@@ -29,15 +32,20 @@ export const App: React.FC = () => {
   const [formSheetOpen, setFormSheetOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<CostItem | null>(null);
   const [restockItemTarget, setRestockItemTarget] = useState<CostItem | null>(null);
+  const [dietSheetTarget, setDietSheetTarget] = useState<{
+    meal: MealSlot;
+    dateStr: string;
+  } | null>(null);
+  const [editingDayDate, setEditingDayDate] = useState<string | null>(null);
 
-  // Toast
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  // Toast (with optional quick Undo action)
+  const [toast, setToast] = useState<{ msg: string; onUndo?: () => void } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
+  const showToast = (msg: string, onUndo?: () => void) => {
+    setToast({ msg, onUndo });
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 2200);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), onUndo ? 3400 : 2200);
   };
 
   // Sync theme class
@@ -129,15 +137,18 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleToggleDaily = (itemId: string) => {
+  const handleToggleDaily = (itemId: string, dateStr: string = todayStr) => {
     const item = store.items.find((i) => i.id === itemId);
-    const wasChecked = checkedDailyIds.has(itemId);
-    store.toggleDailyCheckIn(itemId, todayStr);
+    const wasChecked = store.logs.some(
+      (l) => l.date === dateStr && l.mode === 'daily' && l.itemId === itemId
+    );
+    store.toggleDailyCheckIn(itemId, dateStr);
     if (item) {
-      const m = getItemMetrics(item, todayStr);
+      const m = getItemMetrics(item, dateStr);
+      const dayTag = dateStr === todayStr ? '今日' : formatShortDate(dateStr);
       showToast(
         wasChecked
-          ? `已撤销「${item.name}」今日打卡`
+          ? `已撤销「${item.name}」${dayTag}打卡`
           : `已打卡「${item.name}」· ¥${formatCurrency(m.costPerUse)}`
       );
     }
@@ -156,15 +167,18 @@ export const App: React.FC = () => {
     return set;
   }, [store.logs, todayStr]);
 
-  const handleToggleOnDemand = (itemId: string) => {
+  const handleToggleOnDemand = (itemId: string, dateStr: string = todayStr) => {
     const item = store.items.find((i) => i.id === itemId);
-    const wasChecked = checkedOnDemandIds.has(itemId);
-    store.toggleOnDemandCheckIn(itemId, todayStr);
+    const wasChecked = store.logs.some(
+      (l) => l.date === dateStr && l.mode === 'ondemand' && l.itemId === itemId
+    );
+    store.toggleOnDemandCheckIn(itemId, dateStr);
     if (item) {
-      const m = getItemMetrics(item, todayStr);
+      const m = getItemMetrics(item, dateStr);
+      const dayTag = dateStr === todayStr ? '今日' : formatShortDate(dateStr);
       showToast(
         wasChecked
-          ? `已取消「${item.name}」今日标记`
+          ? `已取消「${item.name}」${dayTag}标记`
           : `已标记「${item.name}」· ¥${formatCurrency(m.costPerUse)}`
       );
     }
@@ -178,6 +192,73 @@ export const App: React.FC = () => {
     showToast(allMarked ? '已取消今日训练补给标记' : '已标记今日训练补给');
   };
 
+  const dietSheetEntries = useMemo(() => {
+    if (!dietSheetTarget) return [];
+    return store.dietLogs.filter((e) => e.date === dietSheetTarget.dateStr);
+  }, [store.dietLogs, dietSheetTarget]);
+
+  const handleAddDietEntry = (
+    payload: {
+      meal: MealSlot;
+      tag: string;
+      note: string;
+      cost: number;
+    },
+    dateStr: string = todayStr
+  ) => {
+    const created = store.addDietEntry({ ...payload, date: dateStr });
+    const display = created.note || created.tag;
+    const mealLabel = MEAL_META[created.meal].label;
+    const prefix = dateStr === todayStr ? '' : `${formatShortDate(dateStr)} `;
+    showToast(
+      `已记${prefix}${mealLabel} · ${display} ¥${formatCompactCurrency(created.cost)}`,
+      () => {
+        store.deleteDietEntries([created.id]);
+        showToast('已撤销刚才的饮食记录');
+      }
+    );
+  };
+
+  const handleDeleteDietEntry = (entryId: string) => {
+    store.deleteDietEntries([entryId]);
+    showToast('已删除该笔饮食记录');
+  };
+
+  const handleCopyPreviousDiet = (dateStr: string = todayStr) => {
+    const res = store.copyPreviousDayDiet(dateStr);
+    if (!res) return;
+    showToast(
+      `已沿用${res.isYesterday ? '前一天' : '上次'}饮食 · ¥${formatCompactCurrency(res.totalCost)}`,
+      () => {
+        store.deleteDietEntries(res.addedIds);
+        showToast('已撤销沿用记录');
+      }
+    );
+  };
+
+  const handleInstantBuyHabit = (habit: DietHabit, dateStr: string = todayStr) => {
+    const created = store.addDietEntry({
+      date: dateStr,
+      meal: habit.meal,
+      tag: habit.tag,
+      note: habit.note,
+      cost: habit.cost,
+    });
+    const display = created.note || created.tag;
+    showToast(
+      `已现买直加 · ${display} +¥${formatCompactCurrency(created.cost)}`,
+      () => {
+        store.deleteDietEntries([created.id]);
+        showToast(`已撤销「${display}」`);
+      }
+    );
+  };
+
+  const handleRemoveDietHabit = (habitId: string) => {
+    store.removeDietHabit(habitId);
+    showToast('已移出常吃/现买列表');
+  };
+
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--ink)]">
       {/* Main Mobile-First Container */}
@@ -187,11 +268,16 @@ export const App: React.FC = () => {
             todayStr={todayStr}
             items={store.items}
             logs={store.logs}
+            dietLogs={store.dietLogs}
+            dietHabits={store.dietHabits}
             dueReminders={dueReminders}
-            onToggleDaily={handleToggleDaily}
+            onToggleDaily={(id) => handleToggleDaily(id, todayStr)}
             onCheckAllDaily={handleCheckAllDaily}
-            onToggleOnDemand={handleToggleOnDemand}
+            onToggleOnDemand={(id) => handleToggleOnDemand(id, todayStr)}
             onToggleWorkoutPack={handleToggleWorkoutPack}
+            onOpenDietSheet={(meal) => setDietSheetTarget({ meal, dateStr: todayStr })}
+            onCopyPreviousDiet={() => handleCopyPreviousDiet(todayStr)}
+            onInstantBuyHabit={(habit) => handleInstantBuyHabit(habit, todayStr)}
             onOpenRestock={setRestockItemTarget}
             onOpenEdit={handleOpenEdit}
             onOpenAdd={handleOpenAdd}
@@ -213,23 +299,40 @@ export const App: React.FC = () => {
             todayStr={todayStr}
             items={store.items}
             logs={store.logs}
+            dietLogs={store.dietLogs}
+            dietHabits={store.dietHabits}
             settings={store.settings}
             onUpdateSettings={store.updateSettings}
+            onRemoveDietHabit={handleRemoveDietHabit}
             onExportData={store.exportData}
             onImportData={store.importData}
             onResetDemo={store.resetToDemo}
             onClearAll={store.clearAllData}
             onOpenEdit={handleOpenEdit}
-            onToast={showToast}
+            onOpenDayEdit={setEditingDayDate}
+            onToast={(msg) => showToast(msg)}
           />
         )}
       </main>
 
       {/* Toast Notification */}
-      {toastMsg && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-24 z-40 flex justify-center px-4 animate-fade-in">
-          <div className="rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-medium text-[var(--bg)] shadow-lg">
-            {toastMsg}
+      {toast && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[70] flex justify-center px-4 animate-fade-in">
+          <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-medium text-[var(--bg)] shadow-lg">
+            <span>{toast.msg}</span>
+            {toast.onUndo && (
+              <button
+                type="button"
+                onClick={() => {
+                  const undo = toast.onUndo;
+                  setToast(null);
+                  undo?.();
+                }}
+                className="rounded-full border border-current/25 px-2.5 py-0.5 text-[11px] font-semibold text-current active:opacity-75"
+              >
+                撤销
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -279,6 +382,42 @@ export const App: React.FC = () => {
             store.deleteItem(id);
             showToast('已删除物品');
           }}
+        />
+      )}
+
+      {/* Past/Selected Day Edit Full-Screen Page */}
+      {editingDayDate && (
+        <DayEditSheet
+          dateStr={editingDayDate}
+          todayStr={todayStr}
+          items={store.items}
+          logs={store.logs}
+          dietLogs={store.dietLogs}
+          dietHabits={store.dietHabits}
+          onClose={() => setEditingDayDate(null)}
+          onToggleDaily={handleToggleDaily}
+          onToggleOnDemand={handleToggleOnDemand}
+          onOpenDietSheet={(meal, dateStr) => setDietSheetTarget({ meal, dateStr })}
+          onCopyPreviousDiet={handleCopyPreviousDiet}
+          onInstantBuyHabit={handleInstantBuyHabit}
+          onDeleteDietEntry={handleDeleteDietEntry}
+        />
+      )}
+
+      {/* Diet Quick Entry Sheet (works for both Today and Past Day editing) */}
+      {dietSheetTarget && (
+        <DietQuickSheet
+          initialMeal={dietSheetTarget.meal}
+          dateLabel={
+            dietSheetTarget.dateStr === todayStr
+              ? undefined
+              : formatShortDate(dietSheetTarget.dateStr)
+          }
+          todayEntries={dietSheetEntries}
+          habits={store.dietHabits}
+          onClose={() => setDietSheetTarget(null)}
+          onAddEntry={(payload) => handleAddDietEntry(payload, dietSheetTarget.dateStr)}
+          onDeleteEntry={handleDeleteDietEntry}
         />
       )}
 

@@ -1,9 +1,15 @@
-import { ConsumptionLog, CostItem, ItemMetrics } from '../types';
+import { ConsumptionLog, CostItem, DietEntry, ItemMetrics } from '../types';
 import { addDays, diffDays, getTodayStr } from './date';
 
 export function formatCurrency(value: number): string {
   if (!Number.isFinite(value)) return '0.00';
   return value.toFixed(2);
+}
+
+export function formatCompactCurrency(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
 export function getOnDemandFrequency(item: CostItem): { days: number; times: number } {
@@ -107,15 +113,18 @@ export function getCycleCostForDate(items: CostItem[], dateStr: string): number 
 export function getDateTotalCost(
   items: CostItem[],
   logs: ConsumptionLog[],
-  dateStr: string
+  dateStr: string,
+  dietLogs: DietEntry[] = []
 ): {
   total: number;
   dailyCost: number;
   ondemandCost: number;
   cycleCost: number;
+  dietCost: number;
 } {
   let dailyCost = 0;
   let ondemandCost = 0;
+  let dietCost = 0;
 
   for (const log of logs) {
     if (log.date !== dateStr) continue;
@@ -123,19 +132,27 @@ export function getDateTotalCost(
     else ondemandCost += log.cost;
   }
 
+  for (const entry of dietLogs) {
+    if (entry.date === dateStr) {
+      dietCost += entry.cost;
+    }
+  }
+
   const cycleCost = getCycleCostForDate(items, dateStr);
   return {
-    total: dailyCost + ondemandCost + cycleCost,
+    total: dailyCost + ondemandCost + cycleCost + dietCost,
     dailyCost,
     ondemandCost,
     cycleCost,
+    dietCost,
   };
 }
 
 export function getMonthTotalCost(
   items: CostItem[],
   logs: ConsumptionLog[],
-  todayStr: string = getTodayStr()
+  todayStr: string = getTodayStr(),
+  dietLogs: DietEntry[] = []
 ): number {
   const [y, m, d] = todayStr.split('-').map(Number);
   const monthPrefix = `${y}-${String(m).padStart(2, '0')}`;
@@ -147,13 +164,109 @@ export function getMonthTotalCost(
     }
   }
 
+  let dietSum = 0;
+  for (const entry of dietLogs) {
+    if (entry.date.startsWith(monthPrefix) && entry.date <= todayStr) {
+      dietSum += entry.cost;
+    }
+  }
+
   let cycleSum = 0;
   for (let day = 1; day <= d; day++) {
     const dt = `${monthPrefix}-${String(day).padStart(2, '0')}`;
     cycleSum += getCycleCostForDate(items, dt);
   }
 
-  return logSum + cycleSum;
+  return logSum + dietSum + cycleSum;
+}
+
+export function getRecentDailyDietAvg(
+  dietLogs: DietEntry[],
+  todayStr: string = getTodayStr(),
+  windowDays: number = 14
+): number {
+  const startDate = addDays(todayStr, -(Math.max(1, windowDays) - 1));
+  const byDay = new Map<string, number>();
+  for (const entry of dietLogs) {
+    if (entry.date >= startDate && entry.date <= todayStr) {
+      byDay.set(entry.date, (byDay.get(entry.date) || 0) + entry.cost);
+    }
+  }
+  if (byDay.size === 0) return 0;
+  let sum = 0;
+  for (const val of byDay.values()) sum += val;
+  return sum / byDay.size;
+}
+
+export function getMonthDietSummary(
+  dietLogs: DietEntry[],
+  todayStr: string = getTodayStr()
+): {
+  monthDietTotal: number;
+  activeDietDays: number;
+  dailyDietAvg: number;
+  tagCounts: Array<{ tag: string; count: number; totalCost: number }>;
+} {
+  const [y, m] = todayStr.split('-').map(Number);
+  const monthPrefix = `${y}-${String(m).padStart(2, '0')}`;
+
+  let monthDietTotal = 0;
+  const activeDates = new Set<string>();
+  const tagMap = new Map<string, { count: number; totalCost: number }>();
+
+  for (const entry of dietLogs) {
+    if (!entry.date.startsWith(monthPrefix) || entry.date > todayStr) continue;
+    monthDietTotal += entry.cost;
+    activeDates.add(entry.date);
+    const prev = tagMap.get(entry.tag) || { count: 0, totalCost: 0 };
+    tagMap.set(entry.tag, { count: prev.count + 1, totalCost: prev.totalCost + entry.cost });
+  }
+
+  const activeDietDays = activeDates.size;
+  const dailyDietAvg = activeDietDays > 0 ? monthDietTotal / activeDietDays : 0;
+  const tagCounts = Array.from(tagMap.entries())
+    .map(([tag, data]) => ({ tag, count: data.count, totalCost: data.totalCost }))
+    .sort((a, b) => b.count - a.count || b.totalCost - a.totalCost);
+
+  return {
+    monthDietTotal,
+    activeDietDays,
+    dailyDietAvg,
+    tagCounts,
+  };
+}
+
+export function findRecentPreviousDietDay(
+  dietLogs: DietEntry[],
+  todayStr: string = getTodayStr(),
+  lookbackDays: number = 3
+): {
+  date: string;
+  isYesterday: boolean;
+  entries: DietEntry[];
+  totalCost: number;
+  preview: string;
+} | null {
+  for (let offset = 1; offset <= lookbackDays; offset++) {
+    const candidateDate = addDays(todayStr, -offset);
+    const allForDay = dietLogs.filter((e) => e.date === candidateDate);
+    if (allForDay.length === 0) continue;
+
+    // Prefer copying main meals (breakfast/lunch/dinner/day) so optional buy-as-you-go drinks stay optional
+    const mainMeals = allForDay.filter((e) => e.meal !== 'snack');
+    const chosen = mainMeals.length > 0 ? mainMeals : allForDay;
+    const totalCost = chosen.reduce((s, e) => s + e.cost, 0);
+    const preview = chosen.map((e) => e.note || e.tag).join(' · ');
+
+    return {
+      date: candidateDate,
+      isYesterday: offset === 1,
+      entries: chosen,
+      totalCost,
+      preview,
+    };
+  }
+  return null;
 }
 
 export function getEstimatedDailyBaseline(items: CostItem[], todayStr: string = getTodayStr()): number {
